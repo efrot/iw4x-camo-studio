@@ -26,11 +26,14 @@ let canvasReady = false;
 function ensureCanvas(): void {
   if (canvasReady) return;
   canvasReady = true;
-  const make = (w: number, h: number) => ({ width: w, height: h, data: new Uint8ClampedArray(w * h * 4), colorSpace: 'srgb' }) as unknown as ImageData;
-  const canvas = (w: number, h: number): HTMLCanvasElement => {
-    if (typeof OffscreenCanvas !== 'undefined') return new OffscreenCanvas(w, h) as unknown as HTMLCanvasElement;
+  type CanvasFactory = Parameters<typeof initializeCanvas>[0];
+  type DataFactory = NonNullable<Parameters<typeof initializeCanvas>[1]>;
+  const make = ((w: number, h: number) => ({ width: w, height: h, data: new Uint8ClampedArray(w * h * 4), colorSpace: 'srgb' })) as unknown as DataFactory;
+  const canvas = ((w: number, h: number) => {
+    const OC = (globalThis as { OffscreenCanvas?: new (w: number, h: number) => unknown }).OffscreenCanvas;
+    if (OC) return new OC(w, h);
     throw new Error('Canvas is not available in this environment');
-  };
+  }) as unknown as CanvasFactory;
   initializeCanvas(canvas, make);
 }
 
