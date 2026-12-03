@@ -1,0 +1,49 @@
+{
+  "name": "iw4x-camo-studio",
+  "productName": "IW4X Camo Studio",
+  "version": "0.1.0",
+  "description": "Weapon camouflage creation, editing and installation studio for IW4X / Call of Duty: Modern Warfare 2 (2009)",
+  "main": "./out/main/index.js",
+  "author": "IW4X Camo Studio contributors",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "electron-vite dev",
+    "build": "npm run typecheck && electron-vite build",
+    "preview": "electron-vite preview",
+    "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:e2e": "electron-vite build && playwright test",
+    "fixtures": "node scripts/make-fixtures.mjs",
+    "dist": "npm run build && electron-builder --win nsis portable",
+    "dist:dir": "npm run build && electron-builder --win --dir"
+  },
+  "dependencies": {
+    "ag-psd": "^34.2.3",
+    "fflate": "^0.8.3",
+    "gifenc": "^1.0.3",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "three": "^0.187.0",
+    "utif2": "^4.1.0",
+    "zustand": "^5.1.0"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.2",
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/node": "^24.19.4",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@types/three": "^0.187.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "electron": "^45.6.0",
+    "electron-builder": "^26.18.0",
+    "electron-vite": "^6.0.0",
+    "tailwindcss": "^4.3.5",
+    "typescript": "5.9",
+    "vite": "^8.4.1",
+    "vitest": "^5.1.2"
+  }
+}
