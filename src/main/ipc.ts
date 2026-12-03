@@ -4,7 +4,7 @@
  */
 import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron';
 import { existsSync } from 'node:fs';
-import { mkdir, readFile, readdir, stat, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { basename, extname, join, resolve } from 'node:path';
 import type { AppSettings, ImageLookup, InstallRequest, InstallTarget, OpenedFile, WeaponIndex } from '@shared/types';
 import { parseOatMaterial } from '@shared/game/parsers';
@@ -18,6 +18,18 @@ import { Installer } from './install/installer';
 
 const MAX_OPEN_BYTES = 1024 * 1024 * 1024;
 
+/** Write to a temp file next to the target, then rename, so a crash never leaves a half-written file. */
+async function atomicWrite(path: string, bytes: Uint8Array): Promise<void> {
+  const tmp = `${path}.${process.pid}.${Date.now()}.tmp`;
+  await writeFile(tmp, bytes);
+  try {
+    await rename(tmp, path);
+  } catch (err) {
+    await rm(tmp, { force: true });
+    throw err;
+  }
+}
+
 export function registerIpc(store: Store, getWindow: () => BrowserWindow | null): void {
   let settings: AppSettings | null = null;
   let index: WeaponIndex | null = null;
@@ -30,6 +42,15 @@ export function registerIpc(store: Store, getWindow: () => BrowserWindow | null)
   const getSettings = async () => (settings ??= await store.loadSettings());
   const grant = (p: string) => granted.add(resolve(p).toLowerCase());
   const isGranted = (p: string) => granted.has(resolve(p).toLowerCase());
+  // files the user imported (PSDs, images, ...) are never overwritten by the app
+  const sources = new Set<string>();
+  const PROJECT_EXT = /.(iw4camo|iw4camopack)$/i;
+  const markSource = (p: string) => {
+    if (!PROJECT_EXT.test(p)) sources.add(resolve(p).toLowerCase());
+  };
+  const assertNotSource = (p: string) => {
+    if (sources.has(resolve(p).toLowerCase())) throw new Error('IW4X Camo Studio never overwrites a file you imported. Choose a different file name.');
+  };
   const gameDir = async () => {
     const s = await getSettings();
     if (!s.gameDir) throw new Error('No game folder is configured. Run the setup wizard first.');
@@ -217,6 +238,7 @@ export function registerIpc(store: Store, getWindow: () => BrowserWindow | null)
     const out: OpenedFile[] = [];
     for (const p of r.filePaths) {
       grant(p);
+      markSource(p);
       out.push(await toOpened(p));
     }
     return out;
@@ -234,6 +256,7 @@ export function registerIpc(store: Store, getWindow: () => BrowserWindow | null)
       if (!s.isFile() || (exts.size && !exts.has(extname(f).slice(1).toLowerCase()))) continue;
       total += s.size;
       if (total > MAX_OPEN_BYTES) break;
+      markSource(p);
       files.push(await toOpened(p));
       if (files.length >= 500) break;
     }
@@ -242,7 +265,8 @@ export function registerIpc(store: Store, getWindow: () => BrowserWindow | null)
   ipcMain.handle('files:save', async (_e, opts: { title?: string; defaultName: string; filters?: { name: string; extensions: string[] }[]; bytes: Uint8Array }) => {
     const r = await dialog.showSaveDialog(getWindow()!, { title: opts.title ?? 'Save', defaultPath: basename(opts.defaultName), filters: opts.filters });
     if (r.canceled || !r.filePath) return null;
-    await writeFile(r.filePath, opts.bytes);
+    assertNotSource(r.filePath);
+    await atomicWrite(r.filePath, opts.bytes);
     grant(r.filePath);
     return r.filePath;
   });
@@ -254,14 +278,17 @@ export function registerIpc(store: Store, getWindow: () => BrowserWindow | null)
       const safe = sanitizeEntryPath(f.name);
       if (!safe) throw new Error(`Invalid file name ${f.name}`);
       const p = join(dir, ...safe.split('/'));
+      assertNotSource(p);
       await mkdir(join(p, '..'), { recursive: true });
-      await writeFile(p, f.bytes);
+      await atomicWrite(p, f.bytes);
     }
     return dir;
   });
   ipcMain.handle('files:writeGranted', async (_e, path: string, bytes: Uint8Array) => {
     if (!isGranted(path)) throw new Error('This path was not chosen in a dialog in this session; use Save As.');
-    await writeFile(path, bytes);
+    if (!PROJECT_EXT.test(path)) throw new Error('Only project files can be saved in place; use Export for other formats.');
+    assertNotSource(path);
+    await atomicWrite(path, bytes);
   });
   ipcMain.handle('files:readGranted', async (_e, path: string) => {
     const s = await getSettings();
@@ -275,7 +302,10 @@ export function registerIpc(store: Store, getWindow: () => BrowserWindow | null)
     if (isGranted(path) || path.toLowerCase().startsWith(store.root.toLowerCase())) shell.showItemInFolder(path);
   });
   ipcMain.handle('files:grantDropped', async (_e, path: string) => {
-    if (typeof path === 'string' && path && existsSync(path)) grant(path);
+    if (typeof path === 'string' && path && existsSync(path)) {
+      grant(path);
+      markSource(path);
+    }
   });
 
   // ---------------------------------------------------------------- autosave & history
