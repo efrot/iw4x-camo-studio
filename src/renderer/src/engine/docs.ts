@@ -54,7 +54,7 @@ export function openSession(doc: DocumentData, buffers: Map<string, PixelBuffer>
   s.filePath = opts.path ?? null;
   s.importNotes = opts.notes ?? [];
   if (opts.original) s.original.color = opts.original;
-  useView.getState().set({ selectedComponent: null, hoverComponent: null, highlightIslands: [], hiddenPrims: [], previewSlot: doc.kind === 'camo' ? null : useView.getState().previewSlot });
+  useView.getState().set({ selectedComponent: null, hoverComponent: null, highlightIslands: [], hiddenPrims: [], attachments: [], previewSlot: doc.kind === 'camo' ? null : useView.getState().previewSlot });
   useDocs.getState().add(s);
   if (doc.target.weaponId) useApp.getState().pushRecentWeapon(doc.target.weaponId);
   return s;

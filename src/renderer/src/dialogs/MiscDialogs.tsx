@@ -555,7 +555,7 @@ export function AboutDialog({ onClose }: { onClose: () => void }) {
     void api.app.info().then(setInfo);
   }, []);
   return (
-    <Modal title="About IW4X Camo Studio" icon="info" onClose={onClose} width={560} testId="about-dialog" footer={<><Button variant="ghost" icon="book" onClick={() => void api.app.openDocs('USER_GUIDE.md')}>User guide</Button><span className="flex-1" /><Button onClick={onClose}>Close</Button></>}>
+    <Modal title="About IW4X Camo Studio" icon="info" onClose={onClose} width={560} testId="about-dialog" footer={<><Button variant="ghost" icon="book" onClick={() => void api.app.openDocs('user-guide')}>User guide</Button><span className="flex-1" /><Button onClick={onClose}>Close</Button></>}>
       <div className="space-y-3 text-[12px]">
         <div className="flex items-center gap-3">
           <span className="flex h-10 w-10 items-center justify-center rounded-lg bg-accent text-black"><Icon name="palette" size={22} /></span>
@@ -571,7 +571,7 @@ export function AboutDialog({ onClose }: { onClose: () => void }) {
           <table className="w-full text-[11px]">
             <tbody>{LICENSES.map((l) => <tr key={l.name} className="border-t border-line"><td className="py-1 pr-2">{l.name}</td><td className="pr-2"><Badge tone={l.license === 'MIT' ? 'mute' : 'warn'}>{l.license}</Badge></td><td className="text-mute">{l.use}</td></tr>)}</tbody>
           </table>
-          <div className="mt-1 text-[11px] text-dim">Full license texts: THIRD_PARTY_LICENSES.md in the installation folder.</div>
+          <div className="mt-1 text-[11px] text-dim">Full license texts: docs/third-party-licenses.md in the installation folder.</div>
         </div>
         {info && <div className="font-mono text-[10px] text-dim">data: {info.userData}</div>}
       </div>

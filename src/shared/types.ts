@@ -90,7 +90,10 @@ export interface WeaponEntry {
   worldModel: string | null;
   attachments: string[];
   variants: string[];
+  /** bones the base weapon hides (its attachments' geometry) */
   hideTags: string[];
+  /** hideTags of each attachment variant (weapon file name → tags), from the variant weapon files */
+  variantHideTags: Record<string, string[]>;
   camoSlots: CamoSlot[];
   /** materials on the base view model */
   materials: MaterialInfo[];

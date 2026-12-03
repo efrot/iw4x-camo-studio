@@ -1,4 +1,4 @@
-import { app, BrowserWindow, Menu, session, shell } from 'electron';
+import { app, BrowserWindow, dialog, Menu, session, shell } from 'electron';
 import { join } from 'node:path';
 import { Store } from './store';
 import { registerIpc } from './ipc';
@@ -34,6 +34,19 @@ function createWindow(): void {
     },
   });
   mainWindow.on('ready-to-show', () => mainWindow?.show());
+  // the renderer blocks unload while documents have unsaved changes; ask instead of silently refusing
+  mainWindow.webContents.on('will-prevent-unload', (e) => {
+    const choice = dialog.showMessageBoxSync(mainWindow!, {
+      type: 'warning',
+      buttons: ['Close without saving', 'Keep editing'],
+      defaultId: 1,
+      cancelId: 1,
+      title: 'Unsaved changes',
+      message: 'Some documents have unsaved changes.',
+      detail: 'The most recent autosave (if one was made) is offered for recovery the next time you start IW4X Camo Studio.',
+    });
+    if (choice === 0) e.preventDefault();
+  });
   // never open other windows or navigate away from the app
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
     if (/^https:\/\//.test(url)) void shell.openExternal(url);

@@ -46,23 +46,21 @@ function matches(q: string, text: string): boolean {
 
 export function CommandPalette() {
   const open = useApp((a) => a.paletteOpen);
+  // mounted per opening, so every opening starts with an empty query
+  return open ? <PaletteBody /> : null;
+}
+
+function PaletteBody() {
   const setOpen = useApp((a) => a.setPaletteOpen);
   const hasDoc = useDocs((d) => !!d.activeId);
   const [q, setQ] = useState('');
   const [sel, setSel] = useState(0);
   const listRef = useRef<HTMLDivElement>(null);
   const items = useMemo(() => COMMANDS.filter((c) => c.id !== 'edit.redo2' && (!c.doc || hasDoc) && (!q || matches(q, `${c.group} ${c.label}`))).slice(0, 60), [q, hasDoc]);
-  useEffect(() => {
-    if (open) {
-      setQ('');
-      setSel(0);
-    }
-  }, [open]);
   useEffect(() => setSel(0), [q]);
   useEffect(() => {
     listRef.current?.querySelector(`[data-i="${sel}"]`)?.scrollIntoView({ block: 'nearest' });
   }, [sel]);
-  if (!open) return null;
   const run = (id: string) => {
     setOpen(false);
     setTimeout(() => runCommand(id), 0);

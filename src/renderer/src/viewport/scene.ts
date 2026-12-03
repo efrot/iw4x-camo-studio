@@ -17,6 +17,14 @@ export interface MeshInfo {
   materialName: string;
   dominantJoint: string | null;
   vertexJoint: Int16Array | null;
+  /** the model's full triangle list; the geometry may draw a subset (hidden attachment bones) */
+  origIndex: Uint32Array;
+  /** drawn face → original face, when bones are hidden (null = all faces drawn) */
+  faceMap: Int32Array | null;
+  /** bounds of the drawn faces (null = whole geometry) */
+  drawnBox: THREE.Box3 | null;
+  /** hidden through the Parts menu */
+  primHidden: boolean;
   triIsland: Int32Array;
   islandBase: number;
   /** textures as in the game (for comparison) and as edited */
@@ -149,7 +157,6 @@ export class PreviewScene {
     this.model = model;
     this.jointNames = model.jointNames;
     let islandBase = 0;
-    const wireGeo: number[] = [];
     model.primitives.forEach((p, pi) => {
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.BufferAttribute(p.positions, 3));
@@ -174,18 +181,13 @@ export class PreviewScene {
       this.root.add(mesh);
       const isl = p.uvs ? triangleIslands({ positions: p.positions, normals: p.normals, uvs: p.uvs, indices: p.indices }) : { tri: new Int32Array(p.indices.length / 3), count: 1 };
       const blank = { color: FLAT.grey as THREE.Texture, detail: FLAT.grey as THREE.Texture, hasDetail: 0, detailScale: new THREE.Vector2(1, 1) };
-      this.meshes.push({ mesh, prim: pi, materialName: p.materialName, dominantJoint: p.dominantJoint, vertexJoint: p.vertexJoint, triIsland: isl.tri, islandBase, original: { ...blank }, edited: { ...blank } });
+      this.meshes.push({ mesh, prim: pi, materialName: p.materialName, dominantJoint: p.dominantJoint, vertexJoint: p.vertexJoint, origIndex: p.indices, faceMap: null, drawnBox: null, primHidden: false, triIsland: isl.tri, islandBase, original: { ...blank }, edited: { ...blank } });
       islandBase += isl.count;
-      // wireframe edges
-      const I = p.indices, P = p.positions;
-      for (let t = 0; t < I.length; t += 3)
-        for (const [a, b] of [[I[t], I[t + 1]], [I[t + 1], I[t + 2]], [I[t + 2], I[t]]]) wireGeo.push(P[a * 3], P[a * 3 + 1], P[a * 3 + 2], P[b * 3], P[b * 3 + 1], P[b * 3 + 2]);
     });
-    const wg = new THREE.BufferGeometry();
-    wg.setAttribute('position', new THREE.Float32BufferAttribute(wireGeo, 3));
-    this.wire = new THREE.LineSegments(wg, new THREE.LineBasicMaterial({ color: 0xff7a1a, transparent: true, opacity: 0.35 }));
+    this.wire = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 0xff7a1a, transparent: true, opacity: 0.35 }));
     this.wire.visible = false;
     this.root.add(this.wire);
+    this.rebuildWire();
     this.grid.position.y = model.boundsMin[1] - 0.5;
     this.frame3d();
     this.invalidate();
@@ -206,51 +208,96 @@ export class PreviewScene {
     this.model = null;
   }
 
-  /** Frame the camera on the visible model. */
-  frame3d(): void {
-    if (!this.model) return;
+  /** Wireframe edges of the drawn triangles of visible meshes. */
+  private rebuildWire(): void {
+    if (!this.wire) return;
+    const out: number[] = [];
+    for (const m of this.meshes) {
+      if (!m.mesh.visible) continue;
+      const I = m.mesh.geometry.index!.array, P = m.mesh.geometry.getAttribute('position').array as Float32Array;
+      for (let t = 0; t < I.length; t += 3)
+        for (const [a, b] of [[I[t], I[t + 1]], [I[t + 1], I[t + 2]], [I[t + 2], I[t]]]) out.push(P[a * 3], P[a * 3 + 1], P[a * 3 + 2], P[b * 3], P[b * 3 + 1], P[b * 3 + 2]);
+    }
+    this.wire.geometry.dispose();
+    this.wire.geometry = new THREE.BufferGeometry();
+    this.wire.geometry.setAttribute('position', new THREE.Float32BufferAttribute(out, 3));
+  }
+
+  private visibleBox(): THREE.Box3 {
     const box = new THREE.Box3();
-    for (const m of this.meshes) if (m.mesh.visible) box.expandByObject(m.mesh);
-    if (box.isEmpty()) box.set(new THREE.Vector3(...this.model.boundsMin), new THREE.Vector3(...this.model.boundsMax));
+    this.root.updateMatrixWorld(true);
+    for (const m of this.meshes) {
+      if (!m.mesh.visible) continue;
+      if (m.drawnBox) box.union(m.drawnBox.clone().applyMatrix4(m.mesh.matrixWorld));
+      else box.expandByObject(m.mesh);
+    }
+    if (box.isEmpty() && this.model) box.set(new THREE.Vector3(...this.model.boundsMin), new THREE.Vector3(...this.model.boundsMax));
+    return box;
+  }
+
+  /**
+   * Camera distance (from the box centre, looking back along dir) at which every corner of the
+   * box is inside both fields of view. 'sphere' fits the bounding sphere instead, which stays
+   * valid while the model turns (turntables).
+   */
+  private fitDistance(box: THREE.Box3, dir: THREE.Vector3, aspect: number, fit: 'box' | 'sphere'): number {
+    const tv = Math.tan((this.camera.fov * Math.PI) / 360), th = tv * aspect;
+    const c = box.getCenter(new THREE.Vector3());
+    if (fit === 'sphere') {
+      const r = box.getSize(new THREE.Vector3()).length() / 2;
+      return r / Math.sin(Math.min(Math.atan(tv), Math.atan(th)));
+    }
+    const fwd = dir.clone().normalize().negate();
+    const worldUp = Math.abs(fwd.y) > 0.98 ? new THREE.Vector3(0, 0, -1) : new THREE.Vector3(0, 1, 0);
+    const right = new THREE.Vector3().crossVectors(fwd, worldUp).normalize();
+    const up = new THREE.Vector3().crossVectors(right, fwd);
+    let d = 0;
+    for (let i = 0; i < 8; i++) {
+      const p = new THREE.Vector3(i & 1 ? box.max.x : box.min.x, i & 2 ? box.max.y : box.min.y, i & 4 ? box.max.z : box.min.z).sub(c);
+      const z = p.dot(fwd);
+      d = Math.max(d, Math.abs(p.dot(right)) / th - z, Math.abs(p.dot(up)) / tv - z);
+    }
+    return d;
+  }
+
+  private placeCamera(box: THREE.Box3, dir: THREE.Vector3, d: number): void {
     const c = box.getCenter(new THREE.Vector3());
     const s = box.getSize(new THREE.Vector3()).length();
-    if (this.firstPerson) {
-      this.setFirstPerson(true);
-      return;
-    }
-    this.camera.fov = 40;
     this.camera.near = Math.max(0.05, s / 500);
     this.camera.far = s * 50;
     this.camera.updateProjectionMatrix();
     this.controls.target.copy(c);
-    this.camera.position.copy(c).add(new THREE.Vector3(s * 0.15, s * 0.22, s * 0.95));
+    this.camera.position.copy(c).add(dir.clone().normalize().multiplyScalar(d));
     this.controls.enabled = true;
     this.controls.update();
     this.invalidate();
   }
 
+  /** Frame the camera on the visible model. */
+  frame3d(): void {
+    if (!this.model) return;
+    if (this.firstPerson) {
+      this.setFirstPerson(true);
+      return;
+    }
+    this.camera.fov = 40;
+    const box = this.visibleBox();
+    const dir = new THREE.Vector3(0.15, 0.22, 0.95);
+    this.placeCamera(box, dir, this.fitDistance(box, dir, this.camera.aspect, 'box') * 1.12);
+  }
+
   /**
    * Orbit the camera to a fixed angle around the visible model (degrees; azimuth 0 = the side
-   * frame3d shows, elevation positive = from above), at a distance relative to the model size.
+   * frame3d shows, elevation positive = from above). distance 1 = the model just fills the frame.
    */
-  setOrbit(azimuth: number, elevation: number, distance = 1): void {
+  setOrbit(azimuth: number, elevation: number, distance = 1, aspect = this.camera.aspect, fit: 'box' | 'sphere' = 'box'): void {
     if (!this.model) return;
     if (this.firstPerson) this.setFirstPerson(false);
-    const box = new THREE.Box3();
-    for (const m of this.meshes) if (m.mesh.visible) box.expandByObject(m.mesh);
-    if (box.isEmpty()) box.set(new THREE.Vector3(...this.model.boundsMin), new THREE.Vector3(...this.model.boundsMax));
-    const c = box.getCenter(new THREE.Vector3());
-    const s = box.getSize(new THREE.Vector3()).length();
-    const az = (azimuth * Math.PI) / 180, el = (elevation * Math.PI) / 180;
-    const r = s * 0.98 * distance;
     this.camera.fov = 40;
-    this.camera.near = Math.max(0.05, s / 500);
-    this.camera.far = s * 50;
-    this.camera.updateProjectionMatrix();
-    this.controls.target.copy(c);
-    this.camera.position.set(c.x + r * Math.cos(el) * Math.sin(az), c.y + r * Math.sin(el), c.z + r * Math.cos(el) * Math.cos(az));
-    this.controls.update();
-    this.invalidate();
+    const az = (azimuth * Math.PI) / 180, el = (elevation * Math.PI) / 180;
+    const dir = new THREE.Vector3(Math.cos(el) * Math.sin(az), Math.sin(el), Math.cos(el) * Math.cos(az));
+    const box = this.visibleBox();
+    this.placeCamera(box, dir, this.fitDistance(box, dir, aspect, fit) * distance);
   }
 
   /** Saves the camera and model rotation; the returned function restores them. */
@@ -294,7 +341,53 @@ export class PreviewScene {
   }
 
   setVisibility(hiddenJoint: (joint: string | null, info: MeshInfo) => boolean): void {
-    for (const m of this.meshes) m.mesh.visible = !hiddenJoint(m.dominantJoint, m);
+    for (const m of this.meshes) {
+      m.primHidden = hiddenJoint(m.dominantJoint, m);
+      m.mesh.visible = !m.primHidden && m.mesh.geometry.index!.count > 0;
+    }
+    this.rebuildWire();
+    this.invalidate();
+  }
+
+  /**
+   * Hides the triangles skinned to the given joints (by index), as the game does for a weapon's
+   * hideTags: the base weapon hides every attachment, an attachment variant shows its own.
+   * Picking keeps reporting original face indices through faceMap.
+   */
+  setHiddenJoints(hidden: ReadonlySet<number>): void {
+    for (const m of this.meshes) {
+      const I = m.origIndex, VJ = m.vertexJoint;
+      let keep: number[] | null = null;
+      if (VJ && hidden.size) {
+        keep = [];
+        for (let t = 0; t < I.length / 3; t++)
+          if (!hidden.has(VJ[I[t * 3]]) && !hidden.has(VJ[I[t * 3 + 1]]) && !hidden.has(VJ[I[t * 3 + 2]])) keep.push(t);
+        if (keep.length === I.length / 3) keep = null;
+      }
+      const g = m.mesh.geometry;
+      if (!keep) {
+        if (m.faceMap) g.setIndex(new THREE.BufferAttribute(I, 1));
+        m.faceMap = null;
+        m.drawnBox = null;
+      } else {
+        const idx = new Uint32Array(keep.length * 3);
+        const P = g.getAttribute('position').array as Float32Array;
+        const box = new THREE.Box3();
+        const v = new THREE.Vector3();
+        keep.forEach((t, k) => {
+          for (let c = 0; c < 3; c++) {
+            const vi = I[t * 3 + c];
+            idx[k * 3 + c] = vi;
+            box.expandByPoint(v.set(P[vi * 3], P[vi * 3 + 1], P[vi * 3 + 2]));
+          }
+        });
+        g.setIndex(new THREE.BufferAttribute(idx, 1));
+        m.faceMap = Int32Array.from(keep);
+        m.drawnBox = keep.length ? box : null;
+      }
+      m.mesh.visible = !m.primHidden && g.index!.count > 0;
+    }
+    this.rebuildWire();
     this.invalidate();
   }
 
@@ -309,7 +402,7 @@ export class PreviewScene {
       const attr = m.mesh.geometry.getAttribute('hl') as THREE.BufferAttribute;
       const arr = attr.array as Float32Array;
       arr.fill(0);
-      const I = m.mesh.geometry.index!.array;
+      const I = m.origIndex;
       let any = false;
       for (let t = 0; t < m.triIsland.length; t++) {
         const v = fn(m, m.triIsland[t]);
@@ -334,9 +427,10 @@ export class PreviewScene {
     const inv = new THREE.Matrix4().copy(info.mesh.matrixWorld).invert();
     const point = h.point.clone().applyMatrix4(inv);
     const normal = (h.face?.normal ?? new THREE.Vector3(0, 1, 0)).clone();
-    const vi = info.mesh.geometry.index!.getX(h.faceIndex * 3);
+    const face = info.faceMap ? info.faceMap[h.faceIndex] : h.faceIndex;
+    const vi = info.origIndex[face * 3];
     const jIdx = info.vertexJoint ? info.vertexJoint[vi] : -1;
-    return { info, point, normal, island: info.islandBase + info.triIsland[h.faceIndex], joint: jIdx >= 0 ? this.jointNames[jIdx] ?? null : info.dominantJoint, faceIndex: h.faceIndex, uv: h.uv ? h.uv.clone() : null };
+    return { info, point, normal, island: info.islandBase + info.triIsland[face], joint: jIdx >= 0 ? this.jointNames[jIdx] ?? null : info.dominantJoint, faceIndex: face, uv: h.uv ? h.uv.clone() : null };
   }
 
   /** Model-space units per screen pixel at a model-space point. */
@@ -405,7 +499,10 @@ export class PreviewScene {
     this.camera.updateProjectionMatrix();
     const prevGrid = this.grid.visible;
     this.grid.visible = false;
+    // the target is linear (no output conversion), so give the clear colour as linear values
+    // that store the same bytes as the on-screen background
     if (transparent) this.renderer.setClearColor(0x000000, 0);
+    else this.renderer.setClearColor(new THREE.Color().setRGB(0x1a / 255, 0x1c / 255, 0x20 / 255, THREE.LinearSRGBColorSpace), 1);
     this.render(rt);
     const data = new Uint8Array(width * height * 4);
     this.renderer.readRenderTargetPixels(rt, 0, 0, width, height, data);

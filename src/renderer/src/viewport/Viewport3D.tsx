@@ -18,6 +18,7 @@ import { dab2D } from '../engine/brush';
 import { parseColor, toHex, baseLayer, type RasterLayer, type DecalLayer } from '@shared/document/model';
 import { renderDecal } from '@shared/document/decal';
 import { componentLabel } from '@shared/game/parsers';
+import { attachmentChoices, attachmentLabel, canCombine, hiddenJointIndices, hiddenTagsFor } from '@shared/game/attachments';
 import type { WeaponEntry, CamoSlot } from '@shared/types';
 import { errorMessage } from '../lib/api';
 import { useSessionTick } from '../engine/hooks';
@@ -245,6 +246,20 @@ export function Viewport3D({ session }: { session: DocSession | null }) {
     if (!s) return;
     s.setVisibility((_j, info) => view.hiddenPrims.includes(info.prim));
   }, [view.hiddenPrims, binding]);
+
+  // attachments: hide the bones the weapon file hides (the base weapon hides every attachment)
+  const framedFor = useRef<unknown>(null);
+  useEffect(() => {
+    const s = sceneRef.current;
+    if (!s || !binding) return;
+    const w = binding.generic ? null : binding.weapon;
+    const tags = w ? hiddenTagsFor(w, view.attachments) : [];
+    s.setHiddenJoints(hiddenJointIndices(binding.model.jointNames, binding.model.jointParents, tags));
+    if (framedFor.current !== binding) {
+      framedFor.current = binding;
+      s.frame3d();
+    }
+  }, [view.attachments, binding]);
 
   // component highlight (hover + selection)
   useEffect(() => {
@@ -582,6 +597,26 @@ export function Viewport3D({ session }: { session: DocSession | null }) {
     : [];
   if (partsItems.length) partsItems.push({ separator: true }, { label: 'Show all parts', onClick: () => view.set({ hiddenPrims: [] }) });
 
+  const attWeapon = binding && !binding.generic ? binding.weapon : null;
+  const choices = attWeapon ? attachmentChoices(attWeapon) : [];
+  const attItems: MenuItem[] = attWeapon && choices.length
+    ? [
+        { label: 'Base weapon (no attachments)', checked: !view.attachments.length, onClick: () => view.set({ attachments: [] }) },
+        { separator: true },
+        ...choices.map((a) => {
+          const on = view.attachments.includes(a);
+          return {
+            label: attachmentLabel(a),
+            checked: on,
+            onClick: () =>
+              view.set({
+                attachments: on ? view.attachments.filter((x) => x !== a) : canCombine(attWeapon, view.attachments, a) ? [...view.attachments, a] : [a],
+              }),
+          };
+        }),
+      ]
+    : [];
+
   const slotItems: MenuItem[] = [
     { label: session?.doc.kind === 'camo' ? 'Slot from document' : 'No camo', checked: !view.previewSlot, onClick: () => view.set({ previewSlot: null }) },
     ...slots.map((s) => ({ label: `${s.name} (${s.id})`, checked: view.previewSlot === s.id, onClick: () => view.set({ previewSlot: s.id }) })),
@@ -622,6 +657,13 @@ export function Viewport3D({ session }: { session: DocSession | null }) {
         <IconButton icon="rotate" title="Turntable" active={view.autoRotate} onClick={() => view.set({ autoRotate: !view.autoRotate })} />
         <IconButton icon="target" title="Reset camera" onClick={() => { view.set({ firstPerson: false }); sceneRef.current?.frame3d(); }} />
         {slots.length > 0 && <DropdownMenu label={<span className="flex items-center gap-1 text-[11px]"><Icon name="palette" size={14} />{view.previewSlot ?? (session?.doc.kind === 'camo' ? session.doc.target.camoSlot ?? 'Camo' : 'Camo')}</span>} items={slotItems} testId="preview-slot" />}
+        {attItems.length > 0 && (
+          <DropdownMenu
+            label={<span className="flex items-center gap-1 text-[11px]" title="Attachments shown on the model (from the game's weapon files)"><Icon name="layers" size={14} />{view.attachments.length ? view.attachments.map(attachmentLabel).join(' + ') : 'No attachments'}</span>}
+            items={attItems}
+            testId="attachments"
+          />
+        )}
         {partsItems.length > 0 && <DropdownMenu label={<span className="flex items-center gap-1 text-[11px]"><Icon name="component" size={14} />Parts</span>} items={partsItems} />}
         <div className="ml-1 w-28" title="Exposure">
           <Slider label="" value={view.exposure} min={0.3} max={2.5} step={0.05} onChange={(v) => view.set({ exposure: v })} />

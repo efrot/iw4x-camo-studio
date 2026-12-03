@@ -20,7 +20,7 @@ import {
 import { runUnlinker } from './oat';
 import { GameFileSystem } from './iwdfs';
 
-export const INDEX_VERSION = 3;
+export const INDEX_VERSION = 6;
 
 interface ZoneJob {
   name: string;
@@ -232,6 +232,14 @@ export async function buildWeaponIndex(opts: BuildOptions): Promise<WeaponIndex>
     return p && existsSync(p) ? readGlbMaterialNames(p) : null;
   };
 
+  /** statstable names the UI material of a weapon's icon; the image is that material's colour map */
+  const thumbnailImage = async (material: string | undefined, mod?: string): Promise<string | null> => {
+    if (!material) return null;
+    const m = await getMaterial(material, mod);
+    // UI materials use the 2D semantic for their single colour map
+    return m?.textures.find((x) => x.semantic === 'colorMap' || x.semantic === '2D')?.image ?? material;
+  };
+
   const statsByBase = new Map(stats.map((s) => [s.base, s]));
   const allNames = [...weaponDefs.keys()];
   const entries: WeaponEntry[] = [];
@@ -333,12 +341,15 @@ export async function buildWeaponIndex(opts: BuildOptions): Promise<WeaponIndex>
       category: categoryFromClass(st?.cls, def.weaponClass, def.inventoryType),
       source: c.mod ? 'mod' : (job.source as WeaponSource),
       zone: job.name,
-      thumbnailImage: st?.image || null,
+      thumbnailImage: await thumbnailImage(st?.image, c.mod),
       viewModel: gun[0],
       worldModel: world[0] || null,
       attachments: st?.attachments ?? [],
       variants,
       hideTags: hideTags(def),
+      variantHideTags: Object.fromEntries(
+        variants.map((v) => [v, hideTags(weaponDefs.get(c.mod ? `${c.mod}:${v}` : v)?.def ?? {})]),
+      ),
       camoSlots,
       materials,
       primaryColorMap: primary,

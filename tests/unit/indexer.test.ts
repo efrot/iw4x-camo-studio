@@ -8,6 +8,7 @@ import { GameFileSystem } from '../../src/main/game/iwdfs';
 import { readIwi } from '../../src/shared/formats/iwi';
 import { extractModel } from '../../src/shared/formats/glb';
 import { readFileSync } from 'node:fs';
+import { hiddenJointIndices, hiddenTagsFor } from '../../src/shared/game/attachments';
 import { GAME_DIR, HAS_GAME } from './helpers';
 
 const UNLINKER = join(GAME_DIR, 'Unlinker.exe');
@@ -69,6 +70,17 @@ describe.skipIf(!CAN_INDEX)('weapon index from real game files', () => {
     expect(model.primitives.length).toBeGreaterThan(10);
     expect(model.jointNames).toContain('j_bolt');
     expect(model.primitives.some((p) => p.materialName === 'mc/mtl_weapon_cheytac' && p.uvs)).toBe(true);
+
+    // attachments: the variant weapon files say which bones each one shows
+    expect(iv.variantHideTags.cheytac_acog_mp).not.toContain('tag_acog_2');
+    expect(iv.variantHideTags.cheytac_acog_mp).toContain('tag_cheytac_scope');
+    const hidden = hiddenJointIndices(model.jointNames, model.jointParents, hiddenTagsFor(iv, []));
+    expect(model.jointNames.map((n) => n.toLowerCase())).toContain('tag_acog_2');
+    const skinnedToHidden = model.primitives.reduce((n, p) => n + (p.vertexJoint ? p.vertexJoint.filter((j) => hidden.has(j)).length : 0), 0);
+    expect(skinnedToHidden, 'the base model hides attachment geometry').toBeGreaterThan(100);
+    const acog = hiddenJointIndices(model.jointNames, model.jointParents, hiddenTagsFor(iv, ['acog']));
+    expect(acog.size).toBeLessThan(hidden.size + 3);
+    expect([...acog].some((j) => model.jointNames[j].toLowerCase() === 'tag_acog_2')).toBe(false);
   }, 600000);
 
   it('resolves weapon images through the IWD search path', async () => {

@@ -12,6 +12,7 @@ import { Icon } from '../ui/icons';
 import type { PixelBuffer } from '@shared/document/composite';
 import { IMAGE_NAME_RE } from '@shared/export/textures';
 import { CATEGORY_LABELS } from '@shared/types';
+import { hiddenJointIndices, hiddenTagsFor } from '@shared/game/attachments';
 
 // ------------------------------------------------------------------ history
 
@@ -217,7 +218,15 @@ export function WeaponPanel({ s }: { s: DocSession }) {
   const weapon = index?.weapons.find((w) => w.id === s.doc.target.weaponId) ?? null;
   const [imgName, setImgName] = useState(s.doc.target.image ?? '');
   useEffect(() => setImgName(s.doc.target.image ?? ''), [s.doc.target.image]);
-  const comps = useMemo(() => (binding ? [...binding.components.entries()].sort((a, b) => b[1].length - a[1].length) : []), [binding]);
+  // components whose islands all hang off hidden attachment bones are listed last, dimmed
+  const comps = useMemo(() => {
+    if (!binding) return [];
+    const w = binding.generic ? null : binding.weapon;
+    const hidden = w ? hiddenJointIndices(binding.model.jointNames, binding.model.jointParents, hiddenTagsFor(w, view.attachments)) : new Set<number>();
+    return [...binding.components.entries()]
+      .map(([label, islands]) => ({ label, islands, shown: islands.some((i) => !hidden.has(binding.islandJoints[i] ?? -1)) }))
+      .sort((a, b) => Number(b.shown) - Number(a.shown) || b.islands.length - a.islands.length);
+  }, [binding, view.attachments]);
   const t = s.doc.target;
   const setTarget = (p: Partial<typeof t>, label = 'Change target') => s.commit(label, (d) => { d.target = { ...d.target, ...p }; }, { invalidate: { x: 0, y: 0, w: 1, h: 1 } });
   const weaponsSorted = useMemo(() => (index ? [...index.weapons].sort((a, b) => a.displayName.localeCompare(b.displayName)) : []), [index]);
@@ -285,11 +294,11 @@ export function WeaponPanel({ s }: { s: DocSession }) {
       <Section title="Components" icon="component">
         {!binding && <Empty icon="cube" title="No model">The model is still loading.</Empty>}
         {binding && comps.length === 0 && <div className="text-[11px] text-mute">This model has no separable UV islands.</div>}
-        {comps.map(([label, islands]) => (
-          <div key={label} className={cx('flex items-center gap-1 rounded px-1', view.selectedComponent === label ? 'bg-accent/15' : view.hoverComponent === label ? 'bg-panel2' : '')}
+        {comps.map(({ label, islands, shown }) => (
+          <div key={label} title={shown ? undefined : 'Attachment not shown on the model (choose it under Attachments in the 3D view)'} className={cx('flex items-center gap-1 rounded px-1', !shown && 'opacity-45', view.selectedComponent === label ? 'bg-accent/15' : view.hoverComponent === label ? 'bg-panel2' : '')}
             onPointerEnter={() => view.set({ hoverComponent: label })} onPointerLeave={() => view.set({ hoverComponent: null })}>
             <button className="flex-1 truncate py-1 text-left" onClick={() => selectComponent(label)} data-testid="component-row">{label}</button>
-            <span className="text-[10px] text-dim">{islands.length} island{islands.length === 1 ? '' : 's'}</span>
+            <span className="text-[10px] text-dim">{shown ? '' : 'hidden · '}{islands.length} island{islands.length === 1 ? '' : 's'}</span>
             {s.doc.kind === 'skin' && <IconButton icon="select" size={13} className="h-6 w-6" title="Make a selection from this component (2D)" onClick={() => asSelection(label)} />}
           </div>
         ))}

@@ -26,12 +26,12 @@ const RESOLUTIONS = [
 ];
 
 const PRESETS: { id: string; label: string; az: number; el: number; dist: number; fp?: boolean }[] = [
-  { id: 'hero', label: 'Hero ¾', az: 25, el: 14, dist: 0.85 },
-  { id: 'side', label: 'Side', az: 0, el: 2, dist: 0.8 },
-  { id: 'other', label: 'Other side', az: 180, el: 2, dist: 0.8 },
-  { id: 'top', label: 'Top down', az: 0, el: 80, dist: 0.85 },
-  { id: 'low', label: 'Low angle', az: 35, el: -12, dist: 0.75 },
-  { id: 'front', label: 'Muzzle', az: 75, el: 8, dist: 0.7 },
+  { id: 'hero', label: 'Hero ¾', az: 25, el: 14, dist: 1.1 },
+  { id: 'side', label: 'Side', az: 0, el: 2, dist: 1.08 },
+  { id: 'other', label: 'Other side', az: 180, el: 2, dist: 1.08 },
+  { id: 'top', label: 'Top down', az: 0, el: 80, dist: 1.1 },
+  { id: 'low', label: 'Low angle', az: 35, el: -12, dist: 1.1 },
+  { id: 'front', label: 'Muzzle', az: 75, el: 8, dist: 1.15 },
   { id: 'current', label: 'Current view', az: 0, el: 0, dist: 0 },
   { id: 'fp', label: 'First person', az: 0, el: 0, dist: 0, fp: true },
 ];
@@ -73,7 +73,7 @@ export function ShowcaseDialog({ onClose }: { onClose: () => void }) {
     const p = PRESETS.find((x) => x.id === preset)!;
     scene.autoRotate = false;
     if (p.fp) scene.setFirstPerson(true);
-    else if (p.id !== 'current') scene.setOrbit(p.az, p.el, p.dist);
+    else if (p.id !== 'current') scene.setOrbit(p.az, p.el, p.dist, W / H);
     else restore.current?.();
   };
 
@@ -99,8 +99,9 @@ export function ShowcaseDialog({ onClose }: { onClose: () => void }) {
   const turntable = async (each: (img: PixelBuffer, i: number) => Promise<void> | void, w: number, h: number) => {
     if (!scene) return;
     const p = PRESETS.find((x) => x.id === preset)!;
-    if (p.fp || p.id === 'current') scene.setOrbit(25, 12, 0.85);
-    else scene.setOrbit(p.az, p.el, p.dist);
+    // sphere fit: the model turns, so its projected size changes from frame to frame
+    if (p.fp || p.id === 'current') scene.setOrbit(25, 12, 0.9, w / h, 'sphere');
+    else scene.setOrbit(p.az, p.el, 0.9, w / h, 'sphere');
     const base = scene.root.rotation.y;
     for (let i = 0; i < frames; i++) {
       scene.root.rotation.y = base + (i / frames) * Math.PI * 2;

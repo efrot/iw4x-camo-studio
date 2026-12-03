@@ -95,7 +95,7 @@ export function GeneratorPanel({ s }: { s: DocSession }) {
         });
         toast('ok', 'Pattern regenerated', 'The group was replaced; undo (Ctrl+Z) restores the previous version.');
       } else {
-        s.insertLayers([layers.group], `Generate ${style.label}`);
+        s.insertLayers([layers.group], `Generate ${style.label}`, s.channel, { underPaint: true });
         g.set({ editingGroupId: layers.group.id });
         toast('ok', `${style.label} added as ${layers.group.children.length} layers`, 'Each colour is its own layer: recolour, mask or paint them freely.');
       }

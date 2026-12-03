@@ -47,7 +47,7 @@ export async function generateInto(s: DocSession, style: string, palette?: strin
   const r = await compute.generate(req);
   const layers = patternToLayers(r, req);
   layers.buffers.forEach((b, id) => s.store.set(id, b));
-  s.insertLayers([layers.group], `Generate ${st.label}`);
+  s.insertLayers([layers.group], `Generate ${st.label}`, s.channel, { underPaint: true });
 }
 
 export function NewDocDialog({ onClose }: { onClose: () => void }) {

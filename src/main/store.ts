@@ -19,7 +19,8 @@ export class Store {
   constructor(public readonly root: string) {}
 
   get settingsPath(): string { return join(this.root, 'settings.json'); }
-  get cacheDir(): string { return join(this.root, 'cache'); }
+  /** not 'cache': on Windows that is the same folder as Chromium's own HTTP 'Cache' */
+  get cacheDir(): string { return join(this.root, 'asset-cache'); }
   get autosaveDir(): string { return join(this.root, 'autosave'); }
   get historyDir(): string { return join(this.root, 'history'); }
   get libraryDir(): string { return join(this.root, 'library'); }

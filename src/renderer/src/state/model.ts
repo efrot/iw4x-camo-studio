@@ -25,6 +25,8 @@ export interface ModelBinding {
   triIslands: Map<number, Int32Array>;
   /** bake island id → component label */
   islandLabels: string[];
+  /** bake island id → joint index (-1 = unknown), for attachment visibility */
+  islandJoints: number[];
   /** component label → bake island ids */
   components: Map<string, number[]>;
   /** model-wide component labels by primitive (for parts visibility) */
@@ -81,6 +83,7 @@ export function bindModel(model: ModelData, weapon: WeaponEntry | null, doc: Doc
   const triIslands = new Map<number, Int32Array>();
   const islandBase = new Map<number, number>();
   const islandLabels: string[] = [];
+  const islandJoints: number[] = [];
   const components = new Map<string, number[]>();
   let base = 0;
   for (const pi of docPrims) {
@@ -98,6 +101,7 @@ export function bindModel(model: ModelData, weapon: WeaponEntry | null, doc: Doc
       const joint = jIdx >= 0 ? model.jointNames[jIdx] ?? null : p.dominantJoint;
       const lbl = componentLabel(joint, p.materialName);
       islandLabels[base + k] = lbl;
+      islandJoints[base + k] = jIdx;
       let list = components.get(lbl);
       if (!list) components.set(lbl, (list = []));
       list.push(base + k);
@@ -110,7 +114,7 @@ export function bindModel(model: ModelData, weapon: WeaponEntry | null, doc: Doc
     triIslands.set(i, triangleIslands({ positions: p.positions, normals: p.normals, uvs: p.uvs, indices: p.indices }).tri);
   });
   const primLabels = model.primitives.map((p) => componentLabel(p.dominantJoint, p.materialName));
-  return { model, weapon, label, generic, docPrims, islandBase, triIslands, islandLabels, components, primLabels };
+  return { model, weapon, label, generic, docPrims, islandBase, triIslands, islandLabels, islandJoints, components, primLabels };
 }
 
 export function surfacePrims(b: ModelBinding): SurfacePrim[] {

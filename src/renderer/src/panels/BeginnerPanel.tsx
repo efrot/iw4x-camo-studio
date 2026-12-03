@@ -45,12 +45,22 @@ export function BeginnerPanel({ s }: { s: DocSession }) {
       const r = await compute.generate(req);
       const layers = patternToLayers(r, req);
       layers.buffers.forEach((b, id) => s.store.set(id, b));
-      s.insertLayers([layers.group], `Generate ${st.label}`);
+      s.insertLayers([layers.group], `Generate ${st.label}`, s.channel, { underPaint: true });
     } catch (err) {
       app.toast('err', 'Generation failed', errorMessage(err));
     } finally {
       setBusy(null);
     }
+  };
+
+  /** Brush tool on a paintable layer: the Paint layer, or a new one if the active layer is a group. */
+  const startPainting = () => {
+    useTools.getState().set({ tool: 'brush', maskEdit: false });
+    if (s.channel !== 'color') s.setChannel('color');
+    if (s.paintTarget()) return;
+    const paint = (s.doc.stacks.color ?? []).find((l) => l.role === 'paint' && l.type === 'raster' && !l.locked);
+    if (paint) s.setActiveLayer(paint.id);
+    else ops.addRasterLayer(s);
   };
 
   return (
@@ -72,7 +82,7 @@ export function BeginnerPanel({ s }: { s: DocSession }) {
           ))}
         </div>
         <div className="grid grid-cols-2 gap-1 pt-1">
-          <Button small icon="brush" onClick={() => useTools.getState().set({ tool: 'brush' })}>Paint</Button>
+          <Button small icon="brush" onClick={startPainting}>Paint</Button>
           <Button small icon="decal" onClick={() => { useApp.getState().setWorkspace('advanced'); useUi.getState().set({ leftTab: 'decals' }); }}>Add a logo</Button>
           <Button small icon="adjust" onClick={() => ops.addAdjustment(s, 'hueSaturation')}>Recolour</Button>
           <Button small icon="undo" disabled={!s.history.canUndo} onClick={() => s.undo()}>Undo</Button>

@@ -114,7 +114,7 @@ export const COMMANDS: Command[] = [
   { id: 'tools.setup', label: 'Game setup / rebuild weapon database…', group: 'Tools', run: () => useApp.getState().setScreen('setup') },
   { id: 'help.palette', label: 'Command palette', group: 'Help', shortcut: 'Ctrl+K', run: () => useApp.getState().setPaletteOpen(true) },
   { id: 'help.about', label: 'About & licenses', group: 'Help', run: dlg('about') },
-  { id: 'help.docs', label: 'User guide', group: 'Help', shortcut: 'F12', run: () => void import('../lib/api').then((m) => m.api.app.openDocs('USER_GUIDE.md')) },
+  { id: 'help.docs', label: 'User guide', group: 'Help', shortcut: 'F12', run: () => void import('../lib/api').then((m) => m.api.app.openDocs('user-guide')) },
 ];
 
 function selectComponent(s: DocSession): void {

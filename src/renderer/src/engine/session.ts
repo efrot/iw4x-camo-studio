@@ -113,17 +113,32 @@ export class DocSession {
     this.schedule();
   }
 
+  /** regions composited but not yet announced with a 'pixels' event */
+  private unannounced: Rect | null = null;
+
   private schedule(): void {
     if (this.raf) return;
     this.raf = requestAnimationFrame(() => {
       this.raf = 0;
-      const r = this.flush();
+      this.compositeDirty();
+      const r = this.unannounced;
+      this.unannounced = null;
       if (r) this.emit('pixels', r);
     });
   }
 
-  /** Composite all dirty regions now. Returns the union of updated rects. */
+  /**
+   * Composite all dirty regions now. Returns the union of updated rects. Listeners still get a
+   * 'pixels' event on the next frame, so a synchronous flush (e.g. the 2D view reading the
+   * composite) never hides a change from the 3D view.
+   */
   flush(): Rect | null {
+    const u = this.compositeDirty();
+    if (u) this.schedule();
+    return u;
+  }
+
+  private compositeDirty(): Rect | null {
     let union: Rect | null = null;
     const W = this.doc.width, H = this.doc.height;
     for (const [ch, rect] of this.dirtyRects) {
@@ -141,6 +156,7 @@ export class DocSession {
       this.updatePreview(ch, r);
       union = rectUnion(union, r);
     }
+    if (union) this.unannounced = rectUnion(this.unannounced, union);
     return union;
   }
 
@@ -227,12 +243,22 @@ export class DocSession {
     return id;
   }
 
-  /** Insert layers above the active layer (or at top) in the current channel. */
-  insertLayers(layers: Layer[], label: string, channel: ChannelId = this.channel): void {
+/**
+   * Insert layers above the active layer (or at top) in the current channel. With underPaint
+   * (generated patterns) they go below an active Paint layer, so existing paint stays visible,
+   * and next to a group rather than inside it.
+   */
+  insertLayers(layers: Layer[], label: string, channel: ChannelId = this.channel, opts: { underPaint?: boolean } = {}): void {
     this.commit(label, (d) => {
       const stack = (d.stacks[channel] ??= []);
       const act = this.activeLayerId ? findLayer(stack, this.activeLayerId) : null;
-      if (act && act.layer.type !== 'group') act.siblings.splice(act.index + 1, 0, ...layers);
+      if (opts.underPaint) {
+        if (act) act.siblings.splice(act.layer.role === 'paint' ? act.index : act.index + 1, 0, ...layers);
+        else {
+          const pi = stack.findIndex((l) => l.role === 'paint');
+          stack.splice(pi >= 0 ? pi : stack.length, 0, ...layers);
+        }
+      } else if (act && act.layer.type !== 'group') act.siblings.splice(act.index + 1, 0, ...layers);
       else if (act && act.layer.type === 'group') act.layer.children.push(...layers);
       else stack.push(...layers);
     });

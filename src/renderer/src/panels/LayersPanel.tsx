@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { DocSession } from '../engine/session';
 import type { ChannelId, Layer } from '@shared/document/model';
-import { BLEND_MODES, isPixelLayer } from '@shared/document/model';
+import { BLEND_MODES, findLayer, isPixelLayer } from '@shared/document/model';
 import { ADJUSTMENT_LABELS } from '@shared/document/adjustments';
 import type { Adjustment } from '@shared/document/model';
 import * as ops from '../engine/layerOps';
@@ -144,7 +144,7 @@ export function LayersPanel({ s }: { s: DocSession }) {
     const allHidden = others.every((r) => !r.layer.visible);
     s.commit(allHidden ? 'Show all layers' : 'Solo layer', (d) => {
       const walk = (list: Layer[]) => list.forEach((l) => {
-        if (l.id !== id && !(l.type === 'group' && ops.locate({ ...d, stacks: { color: l.children } }, id))) l.visible = allHidden;
+        if (l.id !== id && !(l.type === 'group' && findLayer(l.children, id))) l.visible = allHidden;
         else l.visible = true;
         if (l.type === 'group') walk(l.children);
       });
