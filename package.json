@@ -15,20 +15,12 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:e2e": "electron-vite build && playwright test",
-    "fixtures": "node scripts/make-fixtures.mjs",
     "dist": "npm run build && electron-builder --win nsis portable",
-    "dist:dir": "npm run build && electron-builder --win --dir"
+    "dist:dir": "npm run build && electron-builder --win --dir",
+    "examples": "rolldown scripts/make-examples.ts -o out/scripts/make-examples.mjs -p node -f esm && node out/scripts/make-examples.mjs",
+    "icon": "node scripts/make-icon.mjs"
   },
-  "dependencies": {
-    "ag-psd": "^34.2.3",
-    "fflate": "^0.8.3",
-    "gifenc": "^1.0.3",
-    "react": "^19.3.1",
-    "react-dom": "^19.3.1",
-    "three": "^0.187.0",
-    "utif2": "^4.1.0",
-    "zustand": "^5.1.0"
-  },
+  "dependencies": {},
   "devDependencies": {
     "@playwright/test": "^1.65.2",
     "@tailwindcss/vite": "^4.3.5",
@@ -37,12 +29,20 @@
     "@types/react-dom": "^19.3.0",
     "@types/three": "^0.187.0",
     "@vitejs/plugin-react": "^6.3.1",
+    "ag-psd": "^34.2.3",
     "electron": "^45.6.0",
     "electron-builder": "^26.18.0",
     "electron-vite": "^6.0.0",
+    "fflate": "^0.8.3",
+    "gifenc": "^1.0.3",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
     "tailwindcss": "^4.3.5",
+    "three": "^0.187.0",
     "typescript": "5.9",
+    "utif2": "^4.1.0",
     "vite": "^8.4.1",
-    "vitest": "^5.1.2"
+    "vitest": "^5.1.2",
+    "zustand": "^5.1.0"
   }
 }

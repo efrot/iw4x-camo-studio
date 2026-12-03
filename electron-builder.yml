@@ -1,0 +1,46 @@
+# Windows installer (NSIS, per-user, no administrator rights) and a portable .exe.
+# Everything the app runs is bundled into out/ by electron-vite, so no node_modules are packaged.
+appId: io.github.iw4xcamostudio
+productName: IW4X Camo Studio
+copyright: Copyright © 2026 IW4X Camo Studio contributors
+directories:
+  output: release
+  buildResources: build
+files:
+  - out/main/**
+  - out/preload/**
+  - out/renderer/**
+  - resources/**
+  - package.json
+extraResources:
+  - from: docs
+    to: docs
+  - from: examples
+    to: examples
+  - from: LICENSE
+    to: LICENSE.txt
+  - from: THIRD_PARTY_LICENSES.md
+    to: THIRD_PARTY_LICENSES.md
+asar: true
+win:
+  icon: build/icon.png
+  requestedExecutionLevel: asInvoker
+  target:
+    - target: nsis
+      arch: [x64]
+    - target: portable
+      arch: [x64]
+nsis:
+  oneClick: false
+  perMachine: false
+  allowElevation: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: IW4X Camo Studio
+  # user data (settings, autosaves, backups of replaced game files) is kept on uninstall so
+  # installed camos can still be restored
+  deleteAppDataOnUninstall: false
+  artifactName: IW4X-Camo-Studio-${version}-setup.${ext}
+portable:
+  artifactName: IW4X-Camo-Studio-${version}-portable.${ext}

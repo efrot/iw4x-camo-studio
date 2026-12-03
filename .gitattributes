@@ -5,3 +5,8 @@
 *.dds binary
 *.glb binary
 *.ico binary
+*.iw4camo binary
+*.iw4camopack binary
+*.iwd binary
+*.zip binary
+*.exe binary
