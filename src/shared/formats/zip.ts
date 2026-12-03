@@ -118,12 +118,12 @@ export function safeUnzip(
 }
 
 /** Builds a ZIP/IWD. Entries are stored with DEFLATE unless `store` is set. */
-export function buildZip(entries: Record<string, Uint8Array>, opts: { store?: boolean; level?: number } = {}): Uint8Array {
+export function buildZip(entries: Record<string, Uint8Array>, opts: { store?: boolean; level?: number; storeMatching?: RegExp } = {}): Uint8Array {
   const z: Zippable = {};
   for (const [name, data] of Object.entries(entries)) {
     const safe = sanitizeEntryPath(name);
     if (!safe) throw new Error(`Refusing to write unsafe archive path '${name}'`);
-    z[safe] = [data, { level: opts.store ? 0 : ((opts.level ?? 6) as 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9) }];
+    z[safe] = [data, { level: opts.store || opts.storeMatching?.test(safe) ? 0 : ((opts.level ?? 6) as 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9) }];
   }
   // fixed mtime keeps archives reproducible
   return zipSync(z, { mtime: new Date('2024-01-01T00:00:00Z') });

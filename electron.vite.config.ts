@@ -3,7 +3,7 @@ import { defineConfig, externalizeDepsPlugin } from 'electron-vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 
-const shared = resolve(import.meta.dirname, 'src/shared');
+const shared = resolve('src/shared');
 
 export default defineConfig({
   main: {
@@ -20,18 +20,18 @@ export default defineConfig({
     },
   },
   renderer: {
-    root: resolve(import.meta.dirname, 'src/renderer'),
+    root: resolve('src/renderer'),
     resolve: {
       alias: {
         '@shared': shared,
-        '@renderer': resolve(import.meta.dirname, 'src/renderer/src'),
+        '@renderer': resolve('src/renderer/src'),
       },
     },
     plugins: [react(), tailwindcss()],
     worker: { format: 'es' },
     build: {
-      outDir: resolve(import.meta.dirname, 'out/renderer'),
-      rollupOptions: { input: resolve(import.meta.dirname, 'src/renderer/index.html') },
+      outDir: resolve('out/renderer'),
+      rollupOptions: { input: resolve('src/renderer/index.html') },
       chunkSizeWarningLimit: 4000,
     },
   },

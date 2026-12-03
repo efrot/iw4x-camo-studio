@@ -7,7 +7,6 @@
   "author": "IW4X Camo Studio contributors",
   "license": "MIT",
   "private": true,
-  "type": "module",
   "scripts": {
     "dev": "electron-vite dev",
     "build": "npm run typecheck && electron-vite build",
