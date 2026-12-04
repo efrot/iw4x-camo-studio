@@ -207,7 +207,7 @@ export function SetupWizard() {
             {step === 'game' && <Button variant="primary" disabled={!validation?.ok} onClick={() => void useGame()}>Use this folder</Button>}
             {step === 'tools' && <Button variant="primary" disabled={!validation?.unlinkerPath} onClick={() => setStep('index')}>Next</Button>}
             {step === 'index' && <span />}
-            {step === 'done' && <Button variant="primary" onClick={() => app.setScreen('home')}>Open the weapon library</Button>}
+            {step === 'done' && <Button variant="primary" onClick={() => app.setScreen('home')}>Start creating</Button>}
           </div>
         </div>
       </div>

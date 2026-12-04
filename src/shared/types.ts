@@ -214,8 +214,57 @@ export interface AppSettings {
   defaultInstallTarget: InstallTarget;
   palettes: { name: string; colors: string[] }[];
   generatorPresets: { name: string; style: string; params: Record<string, unknown> }[];
-  brandingKits: { name: string; colors: string[]; logoDataUrl?: string; font?: string; tagline?: string }[];
+  brandingKits: BrandKit[];
   showWizardOnStart: boolean;
+  /** check GitHub for new versions in the background (downloads only after the user agrees) */
+  autoUpdate: boolean;
+  /** interface zoom factor (0.8–1.5) */
+  uiScale: number;
+  /** design library: favourite and recently used design ids, the user's own designs */
+  favoriteDesigns: string[];
+  recentDesigns: string[];
+  customDesigns: unknown[];
+  /** project browser: favourite project paths */
+  favoriteProjects: string[];
+  /** tutorials finished, tips dismissed */
+  tutorialsDone: string[];
+  tipsDismissed: string[];
+  /** wardrobe: named sets of installed designs */
+  wardrobeProfiles: WardrobeProfile[];
+  /** remembered for the Text panel and brand kit member variants */
+  gamertag: string;
+}
+
+export interface BrandKit {
+  name: string;
+  colors: string[];
+  logoDataUrl?: string;
+  font?: string;
+  tagline?: string;
+  /** member names / gamertags for personalised variants */
+  members?: string[];
+}
+
+export interface WardrobeProfile {
+  name: string;
+  /** design packs (.iw4camopack bytes are kept in the app library under this name) */
+  pack: string;
+  createdAt: string;
+}
+
+export interface UpdateState {
+  status: 'idle' | 'checking' | 'current' | 'available' | 'downloading' | 'downloaded' | 'error';
+  currentVersion: string;
+  /** installed: NSIS setup, updates itself; portable/dev: can only point at the download page */
+  mode: 'installed' | 'portable' | 'dev';
+  latestVersion?: string;
+  releaseNotes?: string;
+  releaseDate?: string;
+  progress?: number;
+  bytesPerSecond?: number;
+  checkedAt?: string;
+  error?: string;
+  releasesUrl: string;
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -225,7 +274,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   favorites: [],
   recentWeapons: [],
   recentProjects: [],
-  workspace: 'advanced',
+  workspace: 'quick',
   shortcuts: {},
   autosaveSeconds: 60,
   defaultInstallTarget: { kind: 'userraw' },
@@ -233,6 +282,16 @@ export const DEFAULT_SETTINGS: AppSettings = {
   generatorPresets: [],
   brandingKits: [],
   showWizardOnStart: true,
+  autoUpdate: true,
+  uiScale: 1,
+  favoriteDesigns: [],
+  recentDesigns: [],
+  customDesigns: [],
+  favoriteProjects: [],
+  tutorialsDone: [],
+  tipsDismissed: [],
+  wardrobeProfiles: [],
+  gamertag: '',
 };
 
 export interface OpenedFile {

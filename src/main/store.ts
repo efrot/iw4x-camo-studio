@@ -108,7 +108,7 @@ export class Store {
   }
 
   /** User library (decals, palettes, templates) stored as files under userData/library. */
-  async libraryList(kind: 'decals' | 'templates'): Promise<{ name: string; path: string; size: number }[]> {
+  async libraryList(kind: 'decals' | 'templates' | 'fonts' | 'profiles'): Promise<{ name: string; path: string; size: number }[]> {
     const dir = join(this.libraryDir, kind);
     if (!existsSync(dir)) return [];
     const out = [];
@@ -120,19 +120,19 @@ export class Store {
     return out;
   }
 
-  async libraryAdd(kind: 'decals' | 'templates', name: string, bytes: Uint8Array): Promise<string> {
+  async libraryAdd(kind: 'decals' | 'templates' | 'fonts' | 'profiles', name: string, bytes: Uint8Array): Promise<string> {
     const safe = basename(name).replace(/[^a-zA-Z0-9 _.()-]/g, '_').slice(0, 120) || 'item';
     const p = join(this.libraryDir, kind, safe);
     await atomicWrite(p, bytes);
     return p;
   }
 
-  async libraryRead(kind: 'decals' | 'templates', name: string): Promise<Uint8Array> {
+  async libraryRead(kind: 'decals' | 'templates' | 'fonts' | 'profiles', name: string): Promise<Uint8Array> {
     const safe = basename(name);
     return new Uint8Array(await readFile(join(this.libraryDir, kind, safe)));
   }
 
-  async libraryRemove(kind: 'decals' | 'templates', name: string): Promise<void> {
+  async libraryRemove(kind: 'decals' | 'templates' | 'fonts' | 'profiles', name: string): Promise<void> {
     await rm(join(this.libraryDir, kind, basename(name)), { force: true });
   }
 }

@@ -2,8 +2,10 @@ import { app, BrowserWindow, dialog, Menu, session, shell } from 'electron';
 import { join } from 'node:path';
 import { Store } from './store';
 import { registerIpc } from './ipc';
+import { Updater } from './updater';
 
 let mainWindow: BrowserWindow | null = null;
+let uiScale = 1;
 
 // Allow tests to isolate user data (settings, cache, autosaves).
 if (process.env.IW4CS_USER_DATA) app.setPath('userData', process.env.IW4CS_USER_DATA);
@@ -34,6 +36,7 @@ function createWindow(): void {
     },
   });
   mainWindow.on('ready-to-show', () => mainWindow?.show());
+  mainWindow.webContents.on('did-finish-load', () => mainWindow?.webContents.setZoomFactor(uiScale));
   // the renderer blocks unload while documents have unsaved changes; ask instead of silently refusing
   mainWindow.webContents.on('will-prevent-unload', (e) => {
     const choice = dialog.showMessageBoxSync(mainWindow!, {
@@ -72,7 +75,13 @@ app.whenReady().then(() => {
   // deny every permission request (camera, geolocation, ...); the app needs none
   session.defaultSession.setPermissionRequestHandler((_wc, _perm, cb) => cb(false));
   const store = new Store(app.getPath('userData'));
-  registerIpc(store, () => mainWindow);
+  const updater = new Updater(() => mainWindow);
+  registerIpc(store, () => mainWindow, updater);
+  void store.loadSettings().then((s) => {
+    uiScale = Math.max(0.8, Math.min(1.5, Number(s.uiScale) || 1));
+    mainWindow?.webContents.setZoomFactor(uiScale);
+    updater.schedule(s.autoUpdate !== false);
+  });
   createWindow();
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();

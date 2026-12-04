@@ -86,7 +86,7 @@ export async function droppedFiles(list: FileList | File[]): Promise<IncomingFil
 }
 
 export async function closeSession(s: DocSession): Promise<void> {
-  if (s.dirty && !window.confirm(`“${s.doc.name}” has unsaved changes. Close it anyway?\n\nAn autosave copy is kept until you discard it in File → Recover.`)) return;
+  if (s.dirty && !(await useApp.getState().askConfirm(`Close “${s.doc.name}”?`, 'It has unsaved changes. An autosave copy is kept until you discard it in File → Recover.', 'Close without saving', true))) return;
   if (!s.dirty) await api.autosave.clear(s.id).catch(() => undefined);
   useDocs.getState().close(s.id);
 }

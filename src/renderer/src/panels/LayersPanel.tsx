@@ -1,6 +1,7 @@
 /** Layer stack of the current channel: visibility, order (drag & drop), groups, masks, blend, opacity. */
 import { useEffect, useRef, useState } from 'react';
 import type { DocSession } from '../engine/session';
+import type { PixelBuffer } from '@shared/document/composite';
 import type { ChannelId, Layer } from '@shared/document/model';
 import { BLEND_MODES, findLayer, isPixelLayer } from '@shared/document/model';
 import { ADJUSTMENT_LABELS } from '@shared/document/adjustments';
@@ -13,6 +14,36 @@ import { Badge, ContextMenu, DropdownMenu, IconButton, Select, Slider, cx, type 
 
 const TYPE_ICON: Record<Layer['type'], IconName> = { raster: 'image', group: 'folder', adjustment: 'adjust', fill: 'fill', text: 'text', procedural: 'sparkle', decal: 'decal', shape: 'shape' };
 
+/**
+ * Draws a pixel buffer into a 32 px thumbnail at its document position. It samples the buffer
+ * directly (3×3 points per thumbnail pixel), so the cost does not grow with the layer size: a
+ * 2048² layer is never copied or uploaded for a thumbnail.
+ */
+function drawSmall(ctx: CanvasRenderingContext2D, b: PixelBuffer, bx: number, by: number, docW: number, docH: number): void {
+  const sc = Math.min(32 / docW, 32 / docH);
+  const dx = (32 - docW * sc) / 2 + bx * sc, dy = (32 - docH * sc) / 2 + by * sc, dw = b.width * sc, dh = b.height * sc;
+  const x0 = Math.max(0, Math.floor(dx)), y0 = Math.max(0, Math.floor(dy));
+  const x1 = Math.min(32, Math.ceil(dx + dw)), y1 = Math.min(32, Math.ceil(dy + dh));
+  if (x1 <= x0 || y1 <= y0) return;
+  const img = new ImageData(x1 - x0, y1 - y0);
+  const N = 3;
+  for (let py = y0; py < y1; py++)
+    for (let px = x0; px < x1; px++) {
+      let r = 0, g = 0, bl = 0, a = 0, n = 0;
+      for (let j = 0; j < N; j++)
+        for (let i = 0; i < N; i++) {
+          const sx = Math.floor(((px + (i + 0.5) / N - dx) / dw) * b.width), sy = Math.floor(((py + (j + 0.5) / N - dy) / dh) * b.height);
+          n++;
+          if (sx < 0 || sy < 0 || sx >= b.width || sy >= b.height) continue;
+          const k = (sy * b.width + sx) * 4, al = b.data[k + 3];
+          r += b.data[k] * al; g += b.data[k + 1] * al; bl += b.data[k + 2] * al; a += al;
+        }
+      const o = ((py - y0) * (x1 - x0) + (px - x0)) * 4;
+      if (a > 0) { img.data[o] = r / a; img.data[o + 1] = g / a; img.data[o + 2] = bl / a; img.data[o + 3] = a / n; }
+    }
+  ctx.putImageData(img, x0, y0);
+}
+
 function Thumb({ s, layer, stamp }: { s: DocSession; layer: Layer; stamp: number }) {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
@@ -23,13 +54,7 @@ function Thumb({ s, layer, stamp }: { s: DocSession; layer: Layer; stamp: number
     if (!isPixelLayer(layer)) return;
     const b = s.store.get(layer.pixels);
     if (!b) return;
-    // draw the buffer at its document position, scaled to the thumbnail
-    const W = s.doc.width, H = s.doc.height;
-    const sc = Math.min(32 / W, 32 / H);
-    const tmp = new OffscreenCanvas(b.width, b.height);
-    tmp.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(b.data), b.width, b.height), 0, 0);
-    ctx.imageSmoothingQuality = 'high';
-    ctx.drawImage(tmp, (32 - W * sc) / 2 + layer.bounds.x * sc, (32 - H * sc) / 2 + layer.bounds.y * sc, b.width * sc, b.height * sc);
+    drawSmall(ctx, b, layer.bounds.x, layer.bounds.y, s.doc.width, s.doc.height);
   }, [s, layer, stamp]);
   if (!isPixelLayer(layer)) {
     const swatch = layer.type === 'fill' && layer.fill.kind === 'solid' ? layer.fill.color : null;
@@ -53,10 +78,7 @@ function MaskThumb({ s, layer, stamp, active, onClick }: { s: DocSession; layer:
     ctx.fillRect(0, 0, 32, 32);
     const b = s.store.get(m.pixels);
     if (!b) return;
-    const W = s.doc.width, H = s.doc.height, sc = Math.min(32 / W, 32 / H);
-    const tmp = new OffscreenCanvas(b.width, b.height);
-    tmp.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(b.data), b.width, b.height), 0, 0);
-    ctx.drawImage(tmp, (32 - W * sc) / 2 + m.bounds.x * sc, (32 - H * sc) / 2 + m.bounds.y * sc, b.width * sc, b.height * sc);
+    drawSmall(ctx, b, m.bounds.x, m.bounds.y, s.doc.width, s.doc.height);
   }, [s, layer, stamp]);
   if (!layer.mask) return null;
   return (

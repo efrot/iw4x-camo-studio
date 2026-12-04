@@ -169,8 +169,8 @@ function BrandingSection() {
   const settings = useApp((a) => a.settings);
   const t = useTools();
   const kits = settings.brandingKits;
-  const save = () => {
-    const name = window.prompt('Name of the branding kit', `Kit ${kits.length + 1}`);
+  const save = async () => {
+    const name = await useApp.getState().askText('New brand kit', 'Name of the brand kit', `Kit ${kits.length + 1}`, 'Save');
     if (!name) return;
     let logo: string | undefined;
     if (t.decalImage) logo = bufThumb(t.decalImage).length < 400_000 ? (() => {
@@ -193,7 +193,7 @@ function BrandingSection() {
   return (
     <Section title="Branding kits" icon="palette" defaultOpen={false}>
       <div className="text-[11px] text-mute">A kit stores your team colours, font and logo (the current decal) for quick reuse.</div>
-      <Button small icon="plus" onClick={save}>Save current colours + decal</Button>
+      <Button small icon="plus" onClick={() => void save()}>Save current colours + decal</Button>
       {kits.map((k, i) => (
         <div key={i} className="flex items-center gap-1">
           <button className="flex flex-1 items-center gap-1 rounded px-1 py-0.5 hover:bg-panel3" onClick={() => void apply(k)}>

@@ -7,7 +7,7 @@ import { defaultTarget } from '@shared/export/textures';
 import { resizeRaster } from '@shared/image/raster';
 import type { PsdReport } from '@shared/document/psd';
 import { api, errorMessage } from '../lib/api';
-import { useApp, useDocs } from '../state/app';
+import { WORKSPACES, useApp, useDocs } from '../state/app';
 import type { DocSession } from '../engine/session';
 import { COMMANDS, effectiveShortcut, eventToShortcut } from '../engine/commands';
 import { openProject, openSession, createDocument } from '../engine/docs';
@@ -18,13 +18,17 @@ import { archiveEntry, importFile, type ImportReportArg } from '../engine/import
 import { targetLabel } from './ExportInstall';
 import { Badge, Button, Empty, Kbd, Modal, Progress, Select, Slider, Tabs, Toggle, cx } from '../ui/kit';
 import { Icon } from '../ui/icons';
+import { UpdatesSection } from './Updates';
+import { PsdAssistant } from './PsdAssistant';
+
+const UI_SCALES = [0.8, 0.9, 1, 1.1, 1.25, 1.5].map((v) => ({ value: String(v), label: `${Math.round(v * 100)}%${v === 1 ? ' (normal)' : ''}` }));
 
 // ---------------------------------------------------------------- settings
 
 export function SettingsDialog({ onClose }: { onClose: () => void }) {
   const app = useApp();
   const st = app.settings;
-  const [tab, setTab] = useState<'general' | 'game'>('general');
+  const [tab, setTab] = useState<'general' | 'game' | 'updates'>(() => (useApp.getState().dialogArg === 'updates' || useApp.getState().dialog === 'updates' ? 'updates' : 'general'));
   const [mods, setMods] = useState<string[]>([]);
   const [autosave, setAutosave] = useState(st.autosaveSeconds);
   useEffect(() => {
@@ -45,19 +49,22 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
   const tv = st.defaultInstallTarget.kind === 'userraw' ? 'userraw' : `mod:${st.defaultInstallTarget.mod}`;
   return (
     <Modal title="Settings" icon="gear" onClose={onClose} width={620} testId="settings-dialog" footer={<><Button variant="ghost" icon="keyboard" onClick={() => app.openDialog('shortcuts')}>Keyboard shortcuts…</Button><span className="flex-1" /><Button onClick={onClose}>Close</Button></>}>
-      <Tabs value={tab} onChange={setTab} tabs={[{ id: 'general', label: 'General' }, { id: 'game', label: 'Game & install' }]} className="-mx-4 -mt-4 mb-4 px-2" />
+      <Tabs value={tab} onChange={setTab} tabs={[{ id: 'general', label: 'General' }, { id: 'game', label: 'Game & install' }, { id: 'updates', label: 'Updates' }]} className="-mx-4 -mt-4 mb-4 px-2" />
       {tab === 'general' && (
         <div className="space-y-3">
           <Slider label="Autosave every" value={autosave} min={15} max={600} step={15} unit="s" onChange={setAutosave} onCommit={(v) => void app.updateSettings({ autosaveSeconds: v })} />
           <div className="pl-26 text-[11px] text-dim">Autosaves are kept until you save the project and are offered for recovery after a crash.</div>
           <Toggle label="Offer the guided camo wizard on the home screen" checked={st.showWizardOnStart} onChange={(v) => void app.updateSettings({ showWizardOnStart: v })} />
-          <Select label="Workspace" value={app.workspace} onChange={(v) => app.setWorkspace(v)} options={[{ value: 'beginner', label: 'Beginner' }, { value: 'advanced', label: 'Advanced' }, { value: 'paint3d', label: '3D paint' }, { value: 'texture', label: 'Texture' }]} />
+          <Select label="Start in" value={app.workspace} onChange={(v) => app.setWorkspace(v)} options={WORKSPACES.map((w) => ({ value: w.id, label: w.label }))} />
+          <Select label="Interface size" value={String(st.uiScale ?? 1)} onChange={(v) => void app.updateSettings({ uiScale: +v })} options={UI_SCALES} />
+          <div className="pl-26 text-[11px] text-dim">Makes all text and buttons bigger or smaller (also Ctrl + / Ctrl − / Ctrl 0).</div>
           <div className="flex gap-2 pt-2">
             <Button small icon="folder" onClick={() => void api.game.openFolder('cache')}>Open cache folder</Button>
             <Button small variant="ghost" onClick={() => { localStorage.removeItem('iw4cs.layout'); app.setLayout({ left: 270, right: 320, split: 0.5, leftOpen: true, rightOpen: true }); }}>Reset panel layout</Button>
           </div>
         </div>
       )}
+      {tab === 'updates' && <UpdatesSection />}
       {tab === 'game' && (
         <div className="space-y-3">
           <div className="space-y-1">
@@ -513,7 +520,7 @@ export function ImportReportDialog({ onClose, arg }: { onClose: () => void; arg:
   const active = useDocs.getState().active();
   return (
     <Modal title={a.kind === 'psd' ? `PSD import: ${a.docName}` : a.kind === 'archive' ? `Archive: ${a.name}` : a.title} icon="info" onClose={onClose} width={a.kind === 'psd' ? 760 : 560} testId="import-report" footer={<Button onClick={onClose}>OK</Button>}>
-      {a.kind === 'psd' && <PsdReportView r={a.report} />}
+      {a.kind === 'psd' && <div className="space-y-3">{a.sessionId && <PsdAssistant sessionId={a.sessionId} report={a.report} />}<PsdReportView r={a.report} /></div>}
       {a.kind === 'notes' && <div className="space-y-1">{a.notes.map((n, i) => <div key={i} className="text-[12px]">• {n}</div>)}</div>}
       {a.kind === 'archive' && (
         <div className="space-y-1">

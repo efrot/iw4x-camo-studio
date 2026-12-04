@@ -9,6 +9,13 @@ import { openDialog, openRecent } from '../engine/fileActions';
 import { api, errorMessage } from '../lib/api';
 import { Badge, Button, Empty, IconButton, Select, Toggle, cx } from '../ui/kit';
 import { Icon } from '../ui/icons';
+import type { ProjectPreview } from '@shared/api';
+import type { DesignSpec } from '@shared/design/spec';
+import { DESIGN_MAP, DESIGN_PRESETS } from '@shared/design/presets';
+import { randomizeDesign } from '@shared/design/designer';
+import { DesignThumb } from '../creative/common';
+import { startCreation } from '../creative/actions';
+import { UpdateBanner } from '../dialogs/Updates';
 
 /** Thumbnail of a game image (cached; null while loading or when unavailable). */
 export function GameThumb({ image, className, fallback = 'weapon', max = 160 }: { image: string | null; className?: string; fallback?: 'weapon' | 'palette' | 'image'; max?: number }) {
@@ -144,7 +151,7 @@ function WeaponCard({ w, selected, onClick }: { w: WeaponEntry; selected: boolea
   );
 }
 
-export function HomeScreen() {
+function WeaponLibrary() {
   const app = useApp();
   const index = app.index;
   const [query, setQuery] = useState('');
@@ -176,19 +183,7 @@ export function HomeScreen() {
   const recents = app.settings.recentProjects.slice(0, 8);
 
   return (
-    <div className="flex h-full flex-col bg-bg" data-testid="home">
-      <header className="flex h-12 shrink-0 items-center gap-3 border-b border-line bg-panel px-4">
-        <span className="flex h-7 w-7 items-center justify-center rounded-md bg-accent text-black"><Icon name="palette" size={16} /></span>
-        <div className="font-semibold">IW4X Camo Studio</div>
-        <span className="text-[11px] text-dim">{app.appVersion}</span>
-        <div className="flex-1" />
-        <Button icon="open" onClick={() => void openDialog()}>Open…</Button>
-        <Button icon="plus" onClick={() => app.openDialog('newdoc')}>New…</Button>
-        <Button icon="wizard" onClick={() => app.openDialog('wizard')}>Guided camo</Button>
-        <IconButton icon="install" title="Installed camos" onClick={() => app.openDialog('manager')} />
-        <IconButton icon="gear" title="Settings" onClick={() => app.openDialog('settings')} />
-        <IconButton icon="command" title="Command palette (Ctrl+K)" onClick={() => app.setPaletteOpen(true)} />
-      </header>
+    <div className="flex h-full min-h-0 flex-col" data-testid="weapon-library">
       <div className="flex min-h-0 flex-1">
         <nav className="flex w-56 shrink-0 flex-col gap-0.5 overflow-y-auto border-r border-line bg-panel p-2">
           {([['all', 'All weapons', weapons.length], ['favorites', 'Favourites', app.settings.favorites.length], ['recent', 'Recent', app.settings.recentWeapons.length]] as const).map(([id, label, n]) => (
@@ -279,6 +274,184 @@ export function HomeScreen() {
           </aside>
         )}
       </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- start page
+
+const FEATURED = ['red-tiger-inspired', 'blue-tiger-inspired', 'gold-tiger', 'classic-woodland', 'urban-digital', 'neon-montage-tiger', 'gold-damascus', 'trickshot-zebra'];
+
+/** A recent project card with the thumbnail stored inside the project file. */
+function ProjectCard({ path, fav, onFav }: { path: string; fav: boolean; onFav: () => void }) {
+  const [pv, setPv] = useState<ProjectPreview | null | undefined>(undefined);
+  const [url, setUrl] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true;
+    let u: string | null = null;
+    void api.files.projectPreview(path).then((p) => {
+      if (!live) return;
+      setPv(p);
+      if (p?.thumbnail) {
+        u = URL.createObjectURL(new Blob([p.thumbnail.slice().buffer], { type: 'image/png' }));
+        setUrl(u);
+      }
+    }).catch(() => live && setPv(null));
+    return () => {
+      live = false;
+      if (u) URL.revokeObjectURL(u);
+    };
+  }, [path]);
+  const name = pv?.name ?? path.split(/[\\/]/).pop()!.replace(/\.iw4camo$/i, '');
+  const missing = pv === null;
+  return (
+    <div className={cx('group relative overflow-hidden rounded-lg border bg-panel2', missing ? 'border-line opacity-60' : 'border-line hover:border-accent')} data-testid="recent-project">
+      <button className="block w-full text-left focus-ring" title={path} disabled={missing} onClick={() => void openRecent(path)}>
+        <div className="checker flex h-24 items-center justify-center bg-panel3">
+          {url ? <img src={url} alt="" className="h-full w-full object-cover" /> : <Icon name={pv?.kind === 'skin' ? 'weapon' : 'palette'} size={22} className="text-dim" />}
+        </div>
+        <div className="px-2 py-1.5">
+          <div className="truncate text-[12px] font-medium">{name}</div>
+          <div className="truncate text-[10px] text-dim">{missing ? 'File not found' : pv ? `${pv.kind === 'skin' ? 'Weapon skin' : 'Camo'} · ${new Date(pv.modifiedAt).toLocaleDateString()}` : '…'}</div>
+        </div>
+      </button>
+      <button className={cx('absolute right-1 top-1 rounded bg-black/50 p-0.5', fav ? 'text-accent' : 'text-white/70 opacity-0 group-hover:opacity-100')} title={fav ? 'Unpin' : 'Pin to the top'} onClick={onFav}>
+        <Icon name="star" size={12} fill={fav ? 'currentColor' : 'none'} />
+      </button>
+    </div>
+  );
+}
+
+function StartPage({ onWeapons }: { onWeapons: () => void }) {
+  const app = useApp();
+  const [installed, setInstalled] = useState<number | null>(null);
+  useEffect(() => {
+    if (app.settings.gameDir) void api.install.status().then((l) => setInstalled(l.length)).catch(() => setInstalled(null));
+  }, [app.settings.gameDir]);
+  const favP = app.settings.favoriteProjects;
+  const projects = [...favP.filter((p) => app.settings.recentProjects.includes(p)), ...app.settings.recentProjects.filter((p) => !favP.includes(p))].slice(0, 8);
+  const last = app.settings.recentProjects[0];
+  const toggleFavP = (p: string) => void app.updateSettings({ favoriteProjects: favP.includes(p) ? favP.filter((x) => x !== p) : [p, ...favP].slice(0, 30) });
+  const quickWeapons = [...new Set([...app.settings.favorites, ...app.settings.recentWeapons])].map((id) => app.weapon(id)).filter((w): w is WeaponEntry => !!w).slice(0, 8);
+  const featured = FEATURED.map((id) => DESIGN_MAP.get(id)).filter((p): p is NonNullable<typeof p> => !!p);
+  const startWith = (spec: DesignSpec) => {
+    if (app.index) app.openDialog('quick-start', { design: spec });
+    else void startCreation(null, 'camo', null, spec).catch((e) => app.toast('err', 'Could not start', errorMessage(e)));
+  };
+  return (
+    <div className="min-h-0 flex-1 overflow-y-auto" data-testid="start-page">
+      <div className="mx-auto max-w-6xl space-y-6 p-6">
+        <section className="grid grid-cols-[1fr_320px] gap-4">
+          <div className="rounded-xl border border-line bg-gradient-to-br from-panel2 to-panel p-6">
+            <div className="text-[22px] font-bold tracking-tight">Make your own camo</div>
+            <div className="mt-1 max-w-xl text-[13px] text-mute">Pick a weapon, choose a design, add your colours, logo and gamertag, and put it in the game. No image editing skills needed.</div>
+            <div className="mt-4 flex flex-wrap gap-2">
+              <Button variant="primary" icon="sparkle" onClick={() => app.openDialog('quick-start')} data-testid="home-start">Start something new</Button>
+              <Button icon="dice" onClick={() => startWith(randomizeDesign(null, 'all', 'balanced', {}, Math.floor(Math.random() * 2 ** 31)))} data-testid="home-surprise">Surprise me</Button>
+              {last && <Button icon="history" onClick={() => void openRecent(last)} data-testid="home-continue" title={`Continue ${last.split(/[\\/]/).pop()}`}>Continue “{last.split(/[\\/]/).pop()!.replace(/\.iw4camo$/i, '')}”</Button>}
+              <Button icon="open" onClick={() => void openDialog()}>Open a file</Button>
+            </div>
+            <div className="mt-3 text-[11px] text-dim">Tip: drop a PSD, image, IWI or project anywhere on this window to open it. Press Ctrl+K and type what you want to do.</div>
+          </div>
+          <div className="space-y-2 rounded-xl border border-line bg-panel p-4" data-testid="game-status">
+            <div className="text-[12px] font-semibold">Your game</div>
+            {app.index ? (
+              <>
+                <div className="flex items-center gap-2 text-[12px]"><Icon name="check" size={13} className="text-ok" />Connected · {app.index.weapons.length} weapons</div>
+                <div className="truncate text-[10px] text-dim" title={app.settings.gameDir ?? ''}>{app.settings.gameDir}</div>
+                <div className="flex items-center gap-2 text-[12px]"><Icon name="install" size={13} className="text-accent" />{installed === null ? 'Checking installed camos…' : `${installed} camo install${installed === 1 ? '' : 's'} from the app`}</div>
+                <div className="flex gap-1.5 pt-1">
+                  <Button small icon="wardrobe" onClick={() => app.openDialog('wardrobe')} data-testid="home-wardrobe">Wardrobe</Button>
+                  <Button small icon="weapon" onClick={onWeapons}>All weapons</Button>
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="flex items-start gap-2 text-[12px]"><Icon name="info" size={13} className="mt-0.5 text-warn" />Not connected. You can still design camos on a stand-in rifle and export them.</div>
+                <div className="flex flex-wrap gap-1.5">
+                  <Button small variant="primary" onClick={() => app.setScreen('setup')}>Connect my game</Button>
+                  <Button small onClick={() => app.openDialog('quick-start')} data-testid="generic-camo-start">Design without the game</Button>
+                </div>
+              </>
+            )}
+          </div>
+        </section>
+
+        {projects.length > 0 && (
+          <section>
+            <div className="mb-2 flex items-center gap-2 text-[13px] font-semibold">Your projects</div>
+            <div className="grid grid-cols-4 gap-3 xl:grid-cols-8">
+              {projects.map((p) => <ProjectCard key={p} path={p} fav={favP.includes(p)} onFav={() => toggleFavP(p)} />)}
+            </div>
+          </section>
+        )}
+
+        {quickWeapons.length > 0 && (
+          <section>
+            <div className="mb-2 text-[13px] font-semibold">Your weapons</div>
+            <div className="grid grid-cols-4 gap-3 xl:grid-cols-8">
+              {quickWeapons.map((w) => (
+                <button key={w.id} onClick={() => app.openDialog('quick-start', { weaponId: w.id })} className="overflow-hidden rounded-lg border border-line bg-panel2 text-left hover:border-accent focus-ring" data-testid={`home-weapon-${w.id}`}>
+                  <GameThumb image={w.thumbnailImage} className="h-16 bg-panel3 p-1" max={128} />
+                  <div className="truncate px-2 py-1 text-[11px]">{w.displayName}</div>
+                </button>
+              ))}
+            </div>
+          </section>
+        )}
+
+        <section>
+          <div className="mb-2 flex items-center gap-2 text-[13px] font-semibold">Popular designs <span className="text-[11px] font-normal text-dim">{DESIGN_PRESETS.length} in the library</span></div>
+          <div className="grid grid-cols-4 gap-3 xl:grid-cols-8">
+            {featured.map((p) => (
+              <button key={p.id} onClick={() => startWith(p.spec)} className="overflow-hidden rounded-lg border border-line bg-panel2 text-left hover:border-accent focus-ring" data-testid={`home-design-${p.id}`}>
+                <DesignThumb spec={p.spec} size={128} className="aspect-square w-full" />
+                <div className="truncate px-2 py-1 text-[11px]">{p.name}</div>
+              </button>
+            ))}
+          </div>
+        </section>
+
+        <section className="grid grid-cols-4 gap-3">
+          {([
+            ['pack', 'Team brand kits', 'Team colours, logo and member names on many weapons.', () => app.openDialog('brand-kits')],
+            ['book', 'Templates', 'Start from a saved layout.', () => app.openDialog('templates')],
+            ['wizard', 'Guided camo', 'A step-by-step pattern wizard.', () => app.openDialog('wizard')],
+            ['gear', 'Settings', 'Game folder, updates, interface size.', () => app.openDialog('settings')],
+          ] as const).map(([icon, title, text, run]) => (
+            <button key={title} onClick={run} className="flex items-start gap-3 rounded-lg border border-line bg-panel p-3 text-left hover:border-line2 focus-ring">
+              <Icon name={icon} size={18} className="mt-0.5 text-accent" />
+              <span><span className="block text-[12px] font-semibold">{title}</span><span className="block text-[11px] text-mute">{text}</span></span>
+            </button>
+          ))}
+        </section>
+      </div>
+    </div>
+  );
+}
+
+export function HomeScreen() {
+  const app = useApp();
+  const [tab, setTab] = useState<'start' | 'weapons'>('start');
+  return (
+    <div className="flex h-full flex-col bg-bg" data-testid="home">
+      <header className="flex h-12 shrink-0 items-center gap-3 border-b border-line bg-panel px-4">
+        <span className="flex h-7 w-7 items-center justify-center rounded-md bg-accent text-black"><Icon name="palette" size={16} /></span>
+        <div className="font-semibold">IW4X Camo Studio</div>
+        <span className="text-[11px] text-dim">{app.appVersion}</span>
+        <div className="ml-4 flex items-center rounded-md bg-bg p-0.5" role="tablist">
+          <button role="tab" aria-selected={tab === 'start'} onClick={() => setTab('start')} data-testid="home-tab-start" className={cx('h-7 rounded px-3 text-[12px] focus-ring', tab === 'start' ? 'bg-panel3 text-fg' : 'text-mute hover:text-fg')}>Start</button>
+          <button role="tab" aria-selected={tab === 'weapons'} onClick={() => setTab('weapons')} data-testid="home-tab-weapons" className={cx('h-7 rounded px-3 text-[12px] focus-ring', tab === 'weapons' ? 'bg-panel3 text-fg' : 'text-mute hover:text-fg')}>Weapons</button>
+        </div>
+        <div className="flex-1" />
+        <Button icon="open" onClick={() => void openDialog()}>Open…</Button>
+        <Button icon="plus" onClick={() => app.openDialog('newdoc')} title="New document with every option (sizes, blank textures)">New…</Button>
+        <IconButton icon="wardrobe" title="Wardrobe: installed camos and profiles" onClick={() => app.openDialog('wardrobe')} />
+        <IconButton icon="gear" title="Settings" onClick={() => app.openDialog('settings')} />
+        <IconButton icon="command" title="Command palette (Ctrl+K)" onClick={() => app.setPaletteOpen(true)} />
+      </header>
+      <UpdateBanner />
+      {tab === 'start' ? <StartPage onWeapons={() => setTab('weapons')} /> : <WeaponLibrary />}
     </div>
   );
 }

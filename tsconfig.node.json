@@ -16,5 +16,6 @@
     "baseUrl": ".",
     "paths": { "@shared/*": ["src/shared/*"] }
   },
-  "include": ["electron.vite.config.ts", "src/main/**/*", "src/preload/**/*", "src/shared/**/*", "tests/**/*", "vitest.config.ts", "playwright.config.ts", "scripts/**/*.ts"]
+  "include": ["electron.vite.config.ts", "src/main/**/*", "src/preload/**/*", "src/shared/**/*", "src/renderer/src/state/workspace.ts", "tests/**/*", "vitest.config.ts", "playwright.config.ts", "scripts/**/*.ts"],
+  "exclude": ["tests/unit/session-invalidation.test.ts"]
 }

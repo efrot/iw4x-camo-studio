@@ -1,17 +1,25 @@
 # IW4X Camo Studio — User guide
 
-IW4X Camo Studio makes weapon camouflage for IW4X / Call of Duty: Modern Warfare 2 (2009). You
-paint or generate a camo, see it live on the real weapon model, and then export it or install it
-into the game. Every install can be undone.
+IW4X Camo Studio makes weapon camos and weapon skins for IW4X / Call of Duty: Modern Warfare 2
+(2009). Pick a weapon and a design, make it yours with colours, a logo and your gamertag, see it on
+the real weapon model, and put it in the game or share it. Every install can be undone.
 
-Contents: [First launch](#first-launch) · [The weapon library](#the-weapon-library) ·
-[Two kinds of camo](#two-kinds-of-camo) · [The editor](#the-editor) ·
-[The 3D preview](#the-3d-preview) · [Generators](#procedural-generators) ·
-[Decals and text](#decals-text-and-shapes) · [Importing](#importing-files) ·
-[Adapting to another weapon](#adapting-a-camo-to-another-weapon) ·
-[Exporting](#exporting) · [Installing](#installing-into-the-game) · [Packs](#projects-templates-and-packs) ·
-[Showcase renders](#showcase-renders) · [Safety nets](#autosave-recovery-and-version-history) ·
-[Shortcuts](#keyboard-shortcuts)
+The first half of this guide covers the everyday way of working (**Quick Create**). The second
+half is the reference for the full editor (**Advanced Studio**).
+
+Everyday: [First launch](#first-launch) · [The start page](#the-start-page) ·
+[Three modes](#three-modes-one-project) · [Quick Create](#quick-create) ·
+[Put it in the game](#put-it-in-the-game) · [Wardrobe](#wardrobe) ·
+[Team brand kits](#team-brand-kits) · [PSD files](#psd-files-and-the-psd-assistant) ·
+[Typing what you want](#typing-what-you-want) · [Updates](#updates) · [Interface size](#interface-size-and-small-screens)
+
+Reference: [Weapon library](#the-weapon-library) · [Two kinds of camo](#two-kinds-of-camo) ·
+[The editor](#the-editor) · [The 3D preview](#the-3d-preview) ·
+[Generators](#procedural-generators) · [Decals and text](#decals-text-and-shapes) ·
+[Importing](#importing-files) · [Adapting to another weapon](#adapting-a-camo-to-another-weapon) ·
+[Exporting](#exporting) · [Installing](#installing-into-the-game) ·
+[Packs](#projects-templates-and-packs) · [Showcase renders](#showcase-renders) ·
+[Safety nets](#autosave-recovery-and-version-history) · [Shortcuts](#keyboard-shortcuts)
 
 ---
 
@@ -36,6 +44,188 @@ later.
 ![Setup](screenshots/20-setup-game-found.png)
 
 The game folder is only read. Nothing is written into it until you choose **Install**.
+
+## The start page
+
+![Start page](screenshots/40-start-page.png)
+
+The start page has two tabs: **Start** (recent projects, *Start something new*, *Surprise me*,
+team brand kits and the wardrobe) and **Weapons** (the weapon library). *Open…* opens a project,
+image, PSD, IWD or pack. Ctrl+H comes back here from any document.
+
+**Start something new** asks three things, one at a time, and every step has a sensible default:
+
+1. **Which weapon?** Search or pick from the list (without a game: the stand-in rifle).
+2. **Camo or skin?** A *camo* changes one camo slot on every weapon that has it. A *skin*
+   repaints one weapon. The dialog explains both and says which slots the weapon has.
+3. **How to start?** Any of the 227 designs, *Surprise me*, the game's original camo or texture,
+   or *My own file* (PSD, image, IWI, IWD or project).
+
+Clicking one of the featured designs on the start page skips step 3.
+
+## Three modes, one project
+
+The buttons at the top switch between three ways of looking at the same document:
+
+| Mode | Shows |
+|---|---|
+| **Quick Create** | The 3D weapon and one column of choices: Design, Colours, Parts, Graphics, Text, Finish, Preview. |
+| **Creative Studio** | The same, plus painting with brushes and the layer list. |
+| **Advanced Studio** | Every tool: layers, masks, selections, filters, channels, generators, history, and the flat texture beside the 3D view. |
+
+Switching never converts, flattens or loses anything, and Ctrl+Z works across modes. A design from
+Quick Create appears in Advanced Studio as a layer group called *Design: …* that still remembers
+its recipe.
+
+## Quick Create
+
+![Quick Create](screenshots/42-quick-create.png)
+
+The first time, a banner offers **Show me around**: a one-minute tour that rings each control and
+explains it. Steps that ask you to click something move on when you do. *Help → Show me around*
+(or Ctrl+K "tour") runs it again. After each change, a small bar under the weapon suggests what to do next.
+
+### Design
+
+227 designs in six groups: *Classic MW2*, *Military*, *Modern gaming*, *Premium & luxury*,
+*Streetwear* and *Nature & art*. Search by name or by words like "gold", "digital" or "neon".
+Designs named "…-inspired" are original patterns in a familiar style, not copies of the game's
+camos (to start from the game's own camo, choose *The original camo* in *Start something new*).
+
+- **Smart designer**: choose a style, colours and a mood, and
+  it suggests eight variations to pick from. It follows colour and contrast rules with a random
+  seed; it is not AI, and nothing leaves your computer.
+- **Surprise me** makes a random design. Lock what you want to keep (pattern, colours, single
+  colours, finish, overlay) and choose how far it may go: *Subtle*, *Balanced*, *Creative* or
+  *Chaotic*. Ctrl+Z goes back.
+- **Mixer** puts one design over another with a blend and an amount.
+
+![Smart designer](screenshots/48-designer.png)
+
+### Colours
+
+Click any colour of the design to change it. *Palettes* has 42 curated colour sets; *From one
+colour* builds complementary, analogous, triadic and other sets around a colour you choose;
+*From a picture* takes the main colours of an image. **Reference image** keeps a picture beside the
+weapon (a real camo, a jersey, a sneaker): click it to pick a colour, click a swatch to copy it,
+or *Use these colours* to put its colours on the design. The reference is not saved in the project
+and never goes into the game.
+
+### Parts (weapon skins)
+
+Colour the stock, magazine, scope, barrel and other parts separately. The parts come from the
+islands of the game model's own texture, so this needs the game's model of the weapon (not
+available on the stand-in rifle or for camo tiles). Parts that share texture space in the game
+change together; the panel says when that happens.
+
+### Graphics
+
+**Upload a logo**: PNG, JPEG, SVG, PSD and the other image formats. If the logo has a solid
+background, the app removes it (the colour touching the border; *Also inside the logo* also
+removes enclosed areas of that colour, such as the holes in letters) and trims the empty edges.
+*How much to remove* sets the tolerance, and you can keep the background instead. Logos can be
+kept in *My graphics* for other weapons. **Stickers**: 35 built-in shapes and symbols. Size, turn,
+move, mirror, outline, shadow and repeat them. On a weapon skin, *Place on* centres new graphics on
+a part (stock, magazine…). On a camo tile, a graphic repeats with the tile, so for one logo in one
+place make a skin.
+
+### Text
+
+Type your gamertag (it is remembered) and choose one of 12 styles: military stencil, sports
+jersey, esports, graffiti, luxury, tech HUD, neon, retro, engraved and more. Font, size, colour and
+outline can be changed after picking a style. Members of your team brand kit appear as one-click names.
+
+### Finish
+
+Worn paint, scratches, rust, dirt, carbon, brushed metal and the other finishes are painted into
+the colours of the texture, so they show in the game. **Matte** and **Glossy** change the shine,
+which MW2 reads from the weapon's specular map: they need a weapon skin, and the panel offers to
+make one. Effects a texture cannot make in MW2 (light-emitting glow, real reflections, animation)
+are not offered. (The *Neon* text style paints a halo into the colours; it does not light up.)
+
+### Preview
+
+Eight camera angles (three-quarter, side, other side, top, muzzle, stock, low angle, close-up),
+*first person* (a static framing; animations are not simulated), turntable, *before / after*
+against the game's original (drag the line on the weapon), *hold to see before the last change*,
+and lighting (game, studio, flat colours). Attachments and the camo slot are in the 3D view's
+toolbar in Advanced Studio. For camo tiles, **Check the tile** shows the tile repeated 3×3 and says whether
+the edges meet without a visible seam. *Blend the edges* removes a seam from imported pictures.
+
+## Put it in the game
+
+**Put it in the game** (top right, Ctrl+I) first checks your design and shows one of:
+
+- **Ready**: nothing to fix.
+- **Attention needed**: it will work, but something deserves a look (for example the project is
+  not saved, or a texture is larger than the original).
+- **Cannot install yet**: something must change first (for example no game folder, or an image
+  that cannot be written). Each finding is in plain words with a button that fixes it or takes you
+  there.
+
+![Put it in the game](screenshots/61-export-hub-game.png)
+
+Then choose what you want to do:
+
+- **Play with it**: installs into the game (see [Installing](#installing-into-the-game)).
+- **Share with friends**: saves a `.iw4camopack` with the project and ready-made game images.
+  Friends open it in the app and install it in one click.
+- **Edit in another program**: PNG, layered PSD, TGA, DDS, IWI or IWD (the advanced export plan).
+- **Keep a backup**: saves the project.
+- **Take a picture**: a showcase render.
+
+## Wardrobe
+
+![Wardrobe](screenshots/71-wardrobe.png)
+
+The **Wardrobe** (start page or Ctrl+K "wardrobe") lists what the app has installed into the game
+right now, with a preview of each image, whether its files are still intact, and *Remove*, which
+restores whatever was there before. **Profiles** save the current set of installed camos under a
+name ("Clan night", "Sniper only"). *Wear* switches to a profile: it removes what the app installed
+(restoring the backups) and installs the profile's images.
+
+## Team brand kits
+
+A brand kit keeps team colours, a logo and member gamertags. From **Team brand kits** you can:
+
+- put the kit's colours and logo on the open design;
+- make **one copy per member**, each with that member's name in place of the text you choose;
+- make **team weapons**: the same design on several weapons at once, one new document each.
+
+![Team weapons](screenshots/64-team-weapons.png)
+
+## PSD files and the PSD assistant
+
+Opening a PSD keeps its layers, groups, masks, blend modes and text (see
+[psd-compatibility.md](psd-compatibility.md)). The **PSD assistant** then asks what the file is
+for (camo tile or weapon skin, which weapon, which camo slot or texture) and pre-selects its best
+guess from the file and layer names, the image size and an `@mask` group. A report lists anything
+that could only be approximated. Saving as PSD writes a new file; your original PSD is never
+overwritten.
+
+![PSD assistant](screenshots/65-psd-assistant.png)
+
+## Typing what you want
+
+**Ctrl+K** opens the command box. It understands everyday words as well as command names:
+"make shiny", "random", "add logo", "gamertag", "team", "put camo in game", "share", "reference",
+"tour", "remove from game" and so on.
+
+## Updates
+
+The installed version checks GitHub for a new release shortly after start and every six hours. It
+asks before downloading, checks the download against the release's SHA-512 and installs it when
+you click **Restart and update** (or the next time you close the app). *Settings → Updates* has
+*Check now* and the switch to turn automatic checks off. The portable version cannot replace
+itself: it tells you a new version exists and opens the download page.
+
+![Updates](screenshots/54-updates.png)
+
+## Interface size and small screens
+
+The app works from 1280×720 upwards. **Ctrl+=**, **Ctrl+−** and **Ctrl+0** change the interface
+size (*Settings → Interface size*, 80 % to 150 %); on 4K screens, a larger size or Windows display
+scaling keeps text readable. Buttons and fields show a focus ring when used with the keyboard.
 
 ## The weapon library
 
@@ -68,16 +258,15 @@ are editing.
 | How it looks in game | Tiled over the weapon, mixed into the base texture by the weapon's camo mask (alpha) | Exactly what you paint, mapped through the weapon's UVs |
 | Best for | Patterns: woodland, tiger, digital… | Full custom skins, logos in exact places |
 
-For camo tiles, the *Tile 3×3* button in the 2D view previews the tile repeated. Seams
-are visible immediately.
+For camo tiles, the *Tile 3×3* button in the 2D view (or *Check the tile* in Quick Create's
+Preview) shows the tile repeated, so seams are visible immediately.
 
 ## The editor
 
 ![Editor](screenshots/26-real-model-generated.png)
 
-**Workspaces** (top bar): *Beginner* (big buttons: generate, paint, colours, export/install),
-*Advanced* (everything), *3D Paint* (large 3D view), *Texture* (large 2D view).
-**Views:** F1 3D only, F2 2D only, F3 split.
+This section describes **Advanced Studio**. **Views:** F1 3D only, F2 2D only, F3 split. Tab hides
+the panels.
 
 **Layers.** Raster, group, adjustment, fill (colour or gradient), text, shape, decal and
 procedural layers. Each has blend modes (26, including Photoshop's), opacity, layer masks
@@ -183,7 +372,8 @@ how much of the target was covered. Check it and touch it up, because weapons di
 
 ## Exporting
 
-**Export** (Ctrl+E) shows the export plan: each game image that will be written, its format,
+*Put it in the game* (above) covers the common cases. **Export** (Ctrl+E, or *Edit in another
+program*) shows the full export plan: each game image that will be written, its format,
 size and mipmaps, and the original image it replaces (format, size, where it lives in your game).
 Every value is editable, and problems are flagged before you export (non-power-of-two size,
 missing alpha for a camo mask, a name that does not match the game, and so on).
@@ -212,7 +402,7 @@ A camo-tile export also writes the matching Create-a-Class menu swatch
 
 Before writing, the dialog lists conflicts, such as files already there from you or from other
 tools. Anything replaced is backed up first. After writing, each file is read back and its
-checksum compared. **Tools → Installed camos** lists every install, shows whether its files are
+checksum compared. The **Wardrobe** (or Tools → *Installed camos* for the detailed view) lists every install, shows whether its files are
 still intact, and uninstalls with one click, restoring whatever was there before.
 
 Restart the game to load changed images. See [install-guide.md](install-guide.md).
@@ -244,7 +434,7 @@ Output is a PNG, a GIF turntable or a WebM turntable.
 
 ## Autosave, recovery and version history
 
-- Unsaved work is autosaved in the background (every 60 s by default, set in Settings).
+- Unsaved work is autosaved in the background (every 60 s by default, 15 s to 10 min in Settings).
 - After a crash, the app offers to **recover** autosaved documents at the next start.
 - **Version history** (File menu): every save of a project is kept as a version. Open any of
   them as a copy.

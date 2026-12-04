@@ -7,17 +7,34 @@ import type { DocSession } from '../engine/session';
 import type { PixelBuffer } from '@shared/document/composite';
 
 export type Screen = 'loading' | 'setup' | 'home' | 'editor';
-export type Workspace = 'beginner' | 'advanced' | 'paint3d' | 'texture';
-export type ViewLayout = '3d' | '2d' | 'split';
+export { WORKSPACES, migrateWorkspace, viewFor, type ViewLayout, type Workspace } from './workspace';
+import { migrateWorkspace, viewFor, type ViewLayout, type Workspace } from './workspace';
 export type DialogId =
   | null | 'export' | 'install' | 'manager' | 'settings' | 'showcase' | 'adapt' | 'newdoc' | 'recovery' | 'versions'
-  | 'pack' | 'batch' | 'about' | 'shortcuts' | 'import-report' | 'wizard' | 'pack-open' | 'templates';
+  | 'pack' | 'batch' | 'about' | 'shortcuts' | 'import-report' | 'wizard' | 'pack-open' | 'templates'
+  | 'designer' | 'mixer' | 'export-hub' | 'quick-start' | 'brand-kits' | 'wardrobe' | 'updates' | 'psd-assistant';
 
 export interface Toast {
   id: number;
   kind: 'info' | 'ok' | 'warn' | 'err';
   text: string;
   detail?: string;
+}
+
+export interface TextPrompt {
+  title: string;
+  label: string;
+  value: string;
+  confirm?: string;
+  resolve(v: string | null): void;
+}
+
+export interface ConfirmPrompt {
+  title: string;
+  message: string;
+  confirm: string;
+  danger?: boolean;
+  resolve(ok: boolean): void;
 }
 
 export interface Layout {
@@ -52,7 +69,12 @@ interface AppState {
   progress: ProgressEvent | null;
   paletteOpen: boolean;
   appVersion: string;
-  /** cached decoded game images by name */
+  /** in-app text prompt (replaces window.prompt) */
+  textPrompt: TextPrompt | null;
+  askText(title: string, label: string, value?: string, confirm?: string): Promise<string | null>;
+  /** in-app yes/no question (replaces window.confirm, whose native box does not match the app) */
+  confirmPrompt: ConfirmPrompt | null;
+  askConfirm(title: string, message: string, confirm?: string, danger?: boolean): Promise<boolean>;
   setScreen(s: Screen): void;
   loadSettings(): Promise<void>;
   updateSettings(p: Partial<AppSettings>): Promise<void>;
@@ -77,8 +99,8 @@ export const useApp = create<AppState>((set, get) => ({
   screen: 'loading',
   settings: DEFAULT_SETTINGS,
   index: null,
-  workspace: 'advanced',
-  view: 'split',
+  workspace: 'quick',
+  view: '3d',
   layout: loadLayout(),
   dialog: null,
   dialogArg: null,
@@ -86,11 +108,25 @@ export const useApp = create<AppState>((set, get) => ({
   progress: null,
   paletteOpen: false,
   appVersion: '',
+  textPrompt: null,
+  askText: (title, label, value = '', confirm) =>
+    new Promise((resolve) => {
+      get().textPrompt?.resolve(null);
+      set({ textPrompt: { title, label, value, confirm, resolve: (v) => { set({ textPrompt: null }); resolve(v); } } });
+    }),
+  confirmPrompt: null,
+  askConfirm: (title, message, confirm = 'OK', danger = false) =>
+    new Promise((resolve) => {
+      get().confirmPrompt?.resolve(false);
+      set({ confirmPrompt: { title, message, confirm, danger, resolve: (ok) => { set({ confirmPrompt: null }); resolve(ok); } } });
+    }),
   setScreen: (screen) => set({ screen }),
   loadSettings: async () => {
     const settings = await api.settings.get();
     const info = await api.app.info();
-    set({ settings, workspace: (['beginner', 'advanced', 'paint3d', 'texture'].includes(settings.workspace) ? settings.workspace : 'advanced') as Workspace, appVersion: info.version });
+    const workspace = migrateWorkspace(settings.workspace);
+    set({ settings, workspace, view: viewFor(workspace, get().workspace, get().view), appVersion: info.version });
+    if (workspace !== settings.workspace) void api.settings.set({ workspace }).catch(() => undefined);
   },
   updateSettings: async (p) => {
     try {
@@ -102,7 +138,7 @@ export const useApp = create<AppState>((set, get) => ({
   },
   setIndex: (index) => set({ index }),
   setWorkspace: (workspace) => {
-    set({ workspace, view: workspace === 'texture' ? '2d' : workspace === 'paint3d' ? '3d' : get().view });
+    set({ workspace, view: viewFor(workspace, get().workspace, get().view) });
     void get().updateSettings({ workspace });
   },
   setView: (view) => set({ view }),
@@ -293,7 +329,7 @@ export const useView = create<ViewState>((set) => ({
 
 // ---------------------------------------------------------------- panel tabs
 
-export type LeftTab = 'weapon' | 'generator' | 'decals' | 'library';
+export type LeftTab = 'design' | 'weapon' | 'generator' | 'decals' | 'library';
 export type RightTab = 'layers' | 'properties' | 'history';
 
 interface UiState {

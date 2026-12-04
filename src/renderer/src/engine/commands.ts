@@ -18,14 +18,72 @@ export interface Command {
   shortcut?: string;
   /** needs an open document */
   doc?: boolean;
+  /** other words people use for this (searched by the command palette) */
+  aliases?: string[];
   run: (s: DocSession | null) => void | Promise<void>;
 }
 
 const active = () => useDocs.getState().active();
 const dlg = (d: Parameters<ReturnType<typeof useApp.getState>['openDialog']>[0], arg?: unknown) => () => useApp.getState().openDialog(d, arg);
 const tool = (t: ToolId) => () => useTools.getState().set({ tool: t });
+/** Opens a Quick Create / Creative Studio category (switching from Advanced Studio if needed). */
+const category = (c: 'design' | 'colors' | 'parts' | 'graphics' | 'text' | 'finish' | 'brush' | 'preview') => async () => {
+  const app = useApp.getState();
+  if (app.workspace === 'advanced') app.setWorkspace(c === 'brush' ? 'creative' : 'quick');
+  const { useCreative } = await import('../creative/common');
+  useCreative.getState().set({ category: c });
+};
+const finish = (id: 'glossy' | 'worn' | 'matte' | 'scratched' | 'dirt') => async (s: DocSession | null) => {
+  if (!s) return;
+  await category('finish')();
+  const app = useApp.getState();
+  const { FINISH_MAP } = await import('@shared/design/spec');
+  const def = FINISH_MAP.get(id)!;
+  if (def.support === 'specular' && s.doc.kind === 'camo') {
+    app.toast('info', `${def.label} needs a weapon skin`, 'Camo slots only change colour in IW4x. Make a weapon skin (Parts → Make a weapon skin) to change shine.');
+    return;
+  }
+  const d = await import('./design');
+  const f = { id, amount: def.defaultAmount, seed: Math.floor(Math.random() * 1e6) };
+  if (d.findDesign(s)) await d.setFinish(s, f, id);
+  else d.setLooseFinish(s, f, id);
+  app.toast('ok', def.label, 'Adjust the amount in Finish. Ctrl+Z undoes it.');
+};
+const scaleUi = (dir: 1 | -1 | 0) => {
+  const steps = [0.8, 0.9, 1, 1.1, 1.25, 1.5];
+  const cur = useApp.getState().settings.uiScale ?? 1;
+  const i = steps.findIndex((x) => x >= cur - 0.001);
+  const next = dir === 0 ? 1 : steps[Math.max(0, Math.min(steps.length - 1, (i < 0 ? 2 : i) + dir))];
+  void useApp.getState().updateSettings({ uiScale: next });
+};
 
 export const COMMANDS: Command[] = [
+  // create (plain-language actions, mostly for the palette)
+  { id: 'create.quickStart', label: 'Start something new', group: 'Create', aliases: ['new camo', 'new skin', 'quick start', 'begin', 'start'], run: dlg('quick-start') },
+  { id: 'create.surprise', label: 'Surprise me (random design)', group: 'Create', doc: true, aliases: ['random', 'randomize', 'randomise', 'shuffle', 'surprise', 'dice'], run: (s) => void import('../creative/DesignPanel').then((m) => m.surprise(s!)) },
+  { id: 'create.design', label: 'Choose a design', group: 'Create', doc: true, aliases: ['camo', 'pattern', 'preset', 'template', 'design', 'tiger', 'digital'], run: category('design') },
+  { id: 'create.designer', label: 'Smart designer (ideas from your colours)', group: 'Create', doc: true, aliases: ['suggest', 'ideas', 'idea', 'help me design', 'generator'], run: dlg('designer') },
+  { id: 'create.mix', label: 'Mix two designs', group: 'Create', doc: true, aliases: ['combine', 'blend', 'mix', 'layer two'], run: dlg('mixer') },
+  { id: 'create.reference', label: 'Reference image beside the weapon…', group: 'Create', aliases: ['reference', 'inspiration', 'mood board', 'picture beside', 'look at a picture'], run: () => import('../creative/Reference').then((m) => m.chooseReference()) },
+  { id: 'create.colors', label: 'Change colours', group: 'Create', doc: true, aliases: ['recolor', 'recolour', 'colour', 'color', 'palette', 'make it red', 'make it blue', 'make it gold'], run: category('colors') },
+  { id: 'create.parts', label: 'Colour single parts', group: 'Create', doc: true, aliases: ['stock', 'magazine', 'scope', 'barrel', 'component', 'part'], run: category('parts') },
+  { id: 'create.logo', label: 'Add logo', group: 'Create', doc: true, aliases: ['add logo', 'logo', 'sticker', 'decal', 'emblem', 'image', 'picture on weapon'], run: category('graphics') },
+  { id: 'create.text', label: 'Add text or gamertag', group: 'Create', doc: true, aliases: ['gamertag', 'name', 'clan', 'tag', 'text', 'write', 'add name'], run: category('text') },
+  { id: 'create.shiny', label: 'Make it shiny', group: 'Create', doc: true, aliases: ['make shiny', 'glossy', 'shine', 'polish', 'chrome', 'gloss'], run: finish('glossy') },
+  { id: 'create.matte', label: 'Make it matte', group: 'Create', doc: true, aliases: ['make matte', 'dull', 'no shine', 'flat'], run: finish('matte') },
+  { id: 'create.worn', label: 'Make it look worn', group: 'Create', doc: true, aliases: ['make worn', 'wear', 'used', 'battle worn', 'old', 'chipped'], run: finish('worn') },
+  { id: 'create.scratched', label: 'Add scratches', group: 'Create', doc: true, aliases: ['scratch', 'scratches', 'scuffs'], run: finish('scratched') },
+  { id: 'create.dirty', label: 'Make it dirty', group: 'Create', doc: true, aliases: ['dirt', 'mud', 'grime', 'dirty'], run: finish('dirt') },
+  { id: 'create.paint', label: 'Paint by hand', group: 'Create', doc: true, aliases: ['brush', 'draw', 'paint'], run: category('brush') },
+  { id: 'create.preview', label: 'Preview from every angle', group: 'Create', doc: true, aliases: ['camera', 'angle', 'look', 'view', 'rotate'], run: category('preview') },
+  { id: 'game.put', label: 'Put it in the game', group: 'Create', doc: true, aliases: ['put camo in game', 'use in game', 'apply in game', 'install', 'play with it', 'export'], run: dlg('export-hub') },
+  { id: 'create.picture', label: 'Take a picture for sharing', group: 'Create', doc: true, aliases: ['screenshot', 'photo', 'showcase', 'render', 'share'], run: dlg('showcase') },
+  { id: 'create.brandKits', label: 'Team brand kits', group: 'Create', aliases: ['team', 'clan colours', 'brand', 'kit', 'squad'], run: dlg('brand-kits') },
+  { id: 'game.wardrobe', label: 'Wardrobe (installed camos and profiles)', group: 'Create', aliases: ['installed', 'loadout', 'profile', 'wardrobe', 'uninstall', 'remove from game'], run: dlg('wardrobe') },
+  { id: 'help.updates', label: 'Check for updates', group: 'Help', aliases: ['update', 'new version', 'upgrade'], run: dlg('settings', 'updates') },
+  { id: 'view.uiBigger', label: 'Interface bigger', group: 'View', shortcut: 'Ctrl+=', aliases: ['zoom in', 'larger text', 'bigger'], run: () => scaleUi(1) },
+  { id: 'view.uiSmaller', label: 'Interface smaller', group: 'View', shortcut: 'Ctrl+-', aliases: ['zoom out', 'smaller text'], run: () => scaleUi(-1) },
+  { id: 'view.uiReset', label: 'Interface normal size', group: 'View', shortcut: 'Ctrl+0', aliases: ['reset zoom'], run: () => scaleUi(0) },
   // file
   { id: 'file.new', label: 'New camo / texture…', group: 'File', shortcut: 'Ctrl+N', run: dlg('newdoc') },
   { id: 'file.open', label: 'Open…', group: 'File', shortcut: 'Ctrl+O', run: () => openDialog() },
@@ -102,10 +160,9 @@ export const COMMANDS: Command[] = [
   { id: 'view.firstPerson', label: 'Toggle first-person framing', group: 'View', shortcut: 'F4', run: () => useView.getState().set({ firstPerson: !useView.getState().firstPerson }) },
   { id: 'view.panels', label: 'Toggle side panels', group: 'View', shortcut: 'Tab', run: () => { const l = useApp.getState().layout; useApp.getState().setLayout({ leftOpen: !l.leftOpen, rightOpen: !l.rightOpen }); } },
   { id: 'view.weaponModel', label: 'Use the weapon model in 3D (drop imported model)', group: 'View', run: () => useModel.getState().set({ customModel: null }) },
-  { id: 'ws.beginner', label: 'Workspace: Beginner', group: 'Workspace', run: () => useApp.getState().setWorkspace('beginner') },
-  { id: 'ws.advanced', label: 'Workspace: Advanced', group: 'Workspace', run: () => useApp.getState().setWorkspace('advanced') },
-  { id: 'ws.paint3d', label: 'Workspace: 3D painting', group: 'Workspace', run: () => useApp.getState().setWorkspace('paint3d') },
-  { id: 'ws.texture', label: 'Workspace: Texture editing', group: 'Workspace', run: () => useApp.getState().setWorkspace('texture') },
+  { id: 'ws.quick', label: 'Mode: Quick Create', group: 'Workspace', run: () => useApp.getState().setWorkspace('quick') },
+  { id: 'ws.creative', label: 'Mode: Creative Studio', group: 'Workspace', run: () => useApp.getState().setWorkspace('creative') },
+  { id: 'ws.advanced', label: 'Mode: Advanced Studio', group: 'Workspace', run: () => useApp.getState().setWorkspace('advanced') },
   // tools / dialogs
   { id: 'tools.adapt', label: 'Adapt to another weapon…', group: 'Tools', doc: true, run: dlg('adapt') },
   { id: 'tools.templates', label: 'Templates…', group: 'Tools', run: dlg('templates') },
@@ -113,6 +170,7 @@ export const COMMANDS: Command[] = [
   { id: 'tools.wizard', label: 'Guided camo wizard…', group: 'Help', run: dlg('wizard') },
   { id: 'tools.setup', label: 'Game setup / rebuild weapon database…', group: 'Tools', run: () => useApp.getState().setScreen('setup') },
   { id: 'help.palette', label: 'Command palette', group: 'Help', shortcut: 'Ctrl+K', run: () => useApp.getState().setPaletteOpen(true) },
+  { id: 'help.tour', label: 'Show me around (Quick Create tour)', group: 'Help', aliases: ['tutorial', 'tour', 'how do i', 'guide me', 'getting started', 'help me'], run: () => { const app = useApp.getState(); if (app.screen !== 'editor') { app.toast('info', 'Open a camo or skin first', 'The tour shows the editor. Start something new from the start page.'); return; } app.setWorkspace('quick'); void import('../creative/Tour').then((m) => m.useTour.getState().start(m.QUICK_TOUR)); } },
   { id: 'help.about', label: 'About & licenses', group: 'Help', run: dlg('about') },
   { id: 'help.docs', label: 'User guide', group: 'Help', shortcut: 'F12', run: () => void import('../lib/api').then((m) => m.api.app.openDocs('user-guide')) },
 ];
@@ -146,7 +204,7 @@ export function eventToShortcut(e: KeyboardEvent): string {
   else if (k.length === 1) k = k.toUpperCase();
   if (['Control', 'Shift', 'Alt', 'Meta'].includes(k)) return parts.join('+');
   // keep symbol keys stable regardless of shift
-  const code: Record<string, string> = { BracketLeft: '[', BracketRight: ']', Comma: ',', Slash: '/', Backslash: '\\' };
+  const code: Record<string, string> = { BracketLeft: '[', BracketRight: ']', Comma: ',', Slash: '/', Backslash: '\\', Equal: '=', Minus: '-', NumpadAdd: '=', NumpadSubtract: '-' };
   if (code[e.code]) k = code[e.code];
   parts.push(k);
   return parts.join('+');

@@ -44,3 +44,11 @@ nsis:
   artifactName: IW4X-Camo-Studio-${version}-setup.${ext}
 portable:
   artifactName: IW4X-Camo-Studio-${version}-portable.${ext}
+# Auto-update feed: electron-builder writes release/latest.yml (version, file name, SHA-512) for the
+# NSIS installer. CI uploads it with the .exe and .blockmap files to the GitHub release, where
+# installed copies (electron-updater) look for it. Nothing is published from local builds.
+publish:
+  provider: github
+  owner: efrot
+  repo: iw4x-camo-studio
+  releaseType: release

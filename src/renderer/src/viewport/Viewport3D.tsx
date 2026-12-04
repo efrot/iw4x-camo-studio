@@ -182,7 +182,7 @@ export function Viewport3D({ session }: { session: DocSession | null }) {
       scene.setModel(model);
       const b = bindModel(model, generic ? null : weapon, session.doc, label, generic);
       session.bake = null;
-      st.set({ binding: b, loading: 'Loading textures…' });
+      st.set({ binding: b, bindingDoc: session.id, loading: 'Loading textures…' });
       try {
         await bindTextures(scene, b, session, useView.getState().previewSlot);
       } catch (err) {
@@ -694,9 +694,10 @@ export function Viewport3D({ session }: { session: DocSession | null }) {
       {/* status */}
       <div className="pointer-events-none absolute bottom-2 left-2 right-2 flex items-end justify-between gap-2 text-[11px]">
         <div className="flex flex-col gap-1">
-          {binding && <span className="rounded bg-black/55 px-2 py-0.5 text-mute" data-testid="viewport-model-label">{binding.label}</span>}
+          {binding && (binding.generic
+            ? <span className="rounded bg-black/55 px-2 py-0.5 text-warn" data-testid="viewport-model-label">{binding.label} · its shapes and UVs differ from any game weapon</span>
+            : <span className="rounded bg-black/55 px-2 py-0.5 text-mute" data-testid="viewport-model-label">{binding.label}</span>)}
           {view.firstPerson && <span className="rounded bg-black/55 px-2 py-0.5 text-warn">Static first-person framing · weapon animations are not available</span>}
-          {binding?.generic && <span className="rounded bg-black/55 px-2 py-0.5 text-warn">Generic stand-in model: shapes and UVs differ from any game weapon</span>}
           {error && <span className="rounded bg-black/55 px-2 py-0.5 text-err">{error}</span>}
         </div>
         <div className="flex flex-col items-end gap-1">

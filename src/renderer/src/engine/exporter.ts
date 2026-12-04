@@ -143,16 +143,26 @@ export async function buildExportZip(plan: ExportPlan, s: DocSession, appVersion
 }
 
 export async function projectBytes(s: DocSession, appVersion: string): Promise<Uint8Array> {
-  const comp = buildChannelMaps(s.doc, s.store).color;
+  // The preview pictures in the file are the colour channel as the editor shows it, over the
+  // export background. The editor has it composited already, so saving (and autosave) does not
+  // recomposite every layer of every channel on the UI thread.
+  const comp = opaqueOver(s.composite('color'), s.doc.width, s.doc.height, s.doc.kind === 'camo' ? 128 : 0);
   const thumbScale = Math.min(1, 256 / Math.max(comp.width, comp.height));
   const thumb = resizeRaster(comp, Math.max(1, Math.round(comp.width * thumbScale)), Math.max(1, Math.round(comp.height * thumbScale)));
-  return compute.project(s.doc, s.store, { app: `IW4X Camo Studio ${appVersion}`, composite: { ...comp, data: opaqueCopy(comp.data) }, thumbnail: { ...thumb, data: opaqueCopy(thumb.data) } });
+  return compute.project(s.doc, s.store, { app: `IW4X Camo Studio ${appVersion}`, composite: comp, thumbnail: thumb });
 }
 
-function opaqueCopy(d: Uint8ClampedArray): Uint8ClampedArray {
-  const c = new Uint8ClampedArray(d);
-  for (let i = 3; i < c.length; i += 4) c[i] = 255;
-  return c;
+/** Straight RGBA over an opaque grey background, as a new opaque image. */
+function opaqueOver(d: Uint8ClampedArray, width: number, height: number, bg: number): { width: number; height: number; data: Uint8ClampedArray } {
+  const out = new Uint8ClampedArray(d.length);
+  for (let i = 0; i < d.length; i += 4) {
+    const a = d[i + 3] / 255, k = bg * (1 - a);
+    out[i] = d[i] * a + k;
+    out[i + 1] = d[i + 1] * a + k;
+    out[i + 2] = d[i + 2] * a + k;
+    out[i + 3] = 255;
+  }
+  return { width, height, data: out };
 }
 
 export function psdBytes(s: DocSession, psb = false): { bytes: Uint8Array; notes: string[] } {

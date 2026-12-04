@@ -35,6 +35,8 @@ export interface ModelBinding {
 
 interface ModelState {
   binding: ModelBinding | null;
+  /** id of the document session the binding was made for */
+  bindingDoc: string | null;
   /** user-imported preview model (overrides the weapon model) */
   customModel: ModelData | null;
   /** the live 3D scene (for showcase renders); not reactive */
@@ -46,6 +48,7 @@ interface ModelState {
 
 export const useModel = create<ModelState>((set) => ({
   binding: null,
+  bindingDoc: null,
   customModel: null,
   scene: null,
   loading: null,

@@ -54,6 +54,8 @@ export class PreviewScene {
   private envs: { authentic: THREE.Texture; studio: THREE.Texture };
   private needsRender = true;
   private disposed = false;
+  /** framing asked for while the canvas had no size yet; done on the first real resize */
+  private pendingFrame = false;
   mode: RenderMode = 'authentic';
   compare = false;
   compareSplit = 0.5;
@@ -89,7 +91,16 @@ export class PreviewScene {
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / Math.max(1, h);
     this.camera.updateProjectionMatrix();
+    if (this.pendingFrame && w > 0 && h > 0) {
+      this.pendingFrame = false;
+      this.frame3d();
+    }
     this.invalidate();
+  }
+
+  /** A canvas without size (not laid out yet) gives no usable aspect ratio to frame the camera with. */
+  private get sized(): boolean {
+    return this.camera.aspect > 0.01 && Number.isFinite(this.camera.aspect);
   }
 
   private frame(): void {
@@ -262,6 +273,11 @@ export class PreviewScene {
 
   private placeCamera(box: THREE.Box3, dir: THREE.Vector3, d: number): void {
     const c = box.getCenter(new THREE.Vector3());
+    if (!Number.isFinite(d) || d <= 0 || ![c.x, c.y, c.z].every(Number.isFinite)) {
+      // never leave the camera at an infinite or undefined position (that shows an empty view)
+      this.pendingFrame = true;
+      return;
+    }
     const s = box.getSize(new THREE.Vector3()).length();
     this.camera.near = Math.max(0.05, s / 500);
     this.camera.far = s * 50;
@@ -276,6 +292,10 @@ export class PreviewScene {
   /** Frame the camera on the visible model. */
   frame3d(): void {
     if (!this.model) return;
+    if (!this.sized) {
+      this.pendingFrame = true;
+      return;
+    }
     if (this.firstPerson) {
       this.setFirstPerson(true);
       return;

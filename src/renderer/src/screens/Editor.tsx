@@ -1,6 +1,6 @@
 /** The editor shell: menus, document tabs, workspaces, resizable panels, 3D/2D views, status bar. */
 import { useMemo } from 'react';
-import { useApp, useDocs, useUi, useView, type LeftTab, type RightTab, type Workspace } from '../state/app';
+import { WORKSPACES, useApp, useDocs, useUi, useView, type LeftTab, type RightTab } from '../state/app';
 import { useModel } from '../state/model';
 import { COMMANDS, effectiveShortcut, runCommand } from '../engine/commands';
 import { closeSession } from '../engine/fileActions';
@@ -8,17 +8,22 @@ import { useSessionTick } from '../engine/hooks';
 import type { DocSession } from '../engine/session';
 import { Viewport3D } from '../viewport/Viewport3D';
 import { Canvas2D } from '../editor/Canvas2D';
+import { ReferenceWindow } from '../creative/Reference';
+import { TourOffer } from '../creative/Tour';
 import { Toolbox, ToolOptions } from '../editor/Tools';
 import { LayersPanel } from '../panels/LayersPanel';
 import { PropertiesPanel } from '../panels/PropertiesPanel';
 import { GeneratorPanel } from '../panels/GeneratorPanel';
 import { DecalsPanel, HistoryPanel, WeaponPanel } from '../panels/MiscPanels';
-import { BeginnerPanel } from '../panels/BeginnerPanel';
+import { BusyBadge, CategoryPanel, CategoryRail, NextSteps } from '../creative/CreativeShell';
+import { DesignPanel } from '../creative/DesignPanel';
+import { UpdateBanner } from '../dialogs/Updates';
 import { Button, DropdownMenu, IconButton, ResizeHandle, Tabs, cx, type MenuItem } from '../ui/kit';
 import { Icon } from '../ui/icons';
 
 const MENU_GROUPS: { label: string; groups: string[] }[] = [
   { label: 'File', groups: ['File'] },
+  { label: 'Create', groups: ['Create'] },
   { label: 'Edit', groups: ['Edit'] },
   { label: 'Select', groups: ['Select'] },
   { label: 'Layer', groups: ['Layer', 'Adjustments'] },
@@ -38,13 +43,6 @@ function menuItems(groups: string[], hasDoc: boolean): MenuItem[] {
   });
   return out;
 }
-
-const WORKSPACES: { id: Workspace; label: string; title: string }[] = [
-  { id: 'beginner', label: 'Beginner', title: 'Guided steps and the essential tools' },
-  { id: 'advanced', label: 'Advanced', title: 'Every panel and tool' },
-  { id: 'paint3d', label: '3D Paint', title: 'Large 3D view for painting directly on the weapon' },
-  { id: 'texture', label: 'Texture', title: 'Large 2D view for pixel-level texture editing' },
-];
 
 function DocTabs() {
   const { sessions, activeId, setActive } = useDocs();
@@ -104,9 +102,13 @@ export function Editor() {
   const { layout, setLayout, view, setView, workspace, setWorkspace, openDialog } = useApp();
   const ui = useUi();
   const hasDoc = !!s;
-  const menus = useMemo(() => MENU_GROUPS.map((m) => ({ ...m, items: menuItems(m.groups, hasDoc) })), [hasDoc]);
-  const beginner = workspace === 'beginner';
-  const leftTabs: { id: LeftTab; label: string; icon: 'weapon' | 'sparkle' | 'decal' }[] = [
+  const quick = workspace === 'quick';
+  const creative = workspace === 'creative';
+  const advanced = workspace === 'advanced';
+  // Quick Create shows a short File / Create / Help menu; the studios show everything
+  const menus = useMemo(() => MENU_GROUPS.filter((m) => advanced || ['File', 'Create', 'View', 'Help'].includes(m.label)).map((m) => ({ ...m, items: menuItems(m.groups, hasDoc) })), [hasDoc, advanced]);
+  const leftTabs: { id: LeftTab; label: string; icon: 'weapon' | 'sparkle' | 'decal' | 'palette' }[] = [
+    { id: 'design', label: 'Designs', icon: 'palette' },
     { id: 'weapon', label: 'Weapon', icon: 'weapon' },
     { id: 'generator', label: 'Generate', icon: 'sparkle' },
     { id: 'decals', label: 'Decals', icon: 'decal' },
@@ -117,6 +119,7 @@ export function Editor() {
     { id: 'history', label: 'History', icon: 'history' },
   ];
   const leftTab = ui.leftTab === 'library' ? 'weapon' : ui.leftTab;
+  const panelWidth = Math.max(quick || creative ? 320 : 200, layout.left);
 
   return (
     <div className="flex h-full flex-col" data-testid="editor">
@@ -128,13 +131,13 @@ export function Editor() {
         </button>
         {menus.map((m) => <DropdownMenu key={m.label} label={m.label} items={m.items} testId={`menu-${m.label.toLowerCase()}`} />)}
         <div className="mx-2 h-5 w-px bg-line" />
-        <div className="flex items-center rounded-md bg-bg p-0.5" role="tablist" aria-label="Workspace">
+        <div className="flex items-center rounded-md bg-bg p-0.5" role="tablist" aria-label="Mode">
           {WORKSPACES.map((w) => (
-            <button key={w.id} title={w.title} onClick={() => setWorkspace(w.id)} data-testid={`ws-${w.id}`} className={cx('h-6 rounded px-2.5 text-[11px]', workspace === w.id ? 'bg-panel3 text-fg' : 'text-mute hover:text-fg')}>{w.label}</button>
+            <button key={w.id} role="tab" aria-selected={workspace === w.id} title={w.title} onClick={() => setWorkspace(w.id)} data-testid={`ws-${w.id}`} className={cx('h-6 rounded px-2.5 text-[11px] focus-ring', workspace === w.id ? 'bg-panel3 text-fg' : 'text-mute hover:text-fg')}>{w.label}</button>
           ))}
         </div>
         <div className="flex-1" />
-        <div className="flex items-center rounded-md bg-bg p-0.5">
+        <div className={cx('flex items-center rounded-md bg-bg p-0.5', quick && 'hidden')}>
           <IconButton icon="cube" title="3D only (F1)" active={view === '3d'} onClick={() => setView('3d')} className="h-6 w-7" />
           <IconButton icon="split" title="Split 3D + 2D (F3)" active={view === 'split'} onClick={() => setView('split')} className="h-6 w-7" />
           <IconButton icon="image" title="2D texture only (F2)" active={view === '2d'} onClick={() => setView('2d')} className="h-6 w-7" />
@@ -143,22 +146,29 @@ export function Editor() {
         <IconButton icon="undo" title="Undo (Ctrl+Z)" disabled={!s?.history.canUndo} onClick={() => s?.undo()} />
         <IconButton icon="redo" title="Redo (Ctrl+Y)" disabled={!s?.history.canRedo} onClick={() => s?.redo()} />
         <Button icon="save" disabled={!s} onClick={() => runCommand('file.save')} title="Save project (Ctrl+S)">Save</Button>
-        <Button icon="export" disabled={!s} onClick={() => openDialog('export')} data-testid="open-export">Export</Button>
-        <Button variant="primary" icon="install" disabled={!s} onClick={() => openDialog('install')} data-testid="open-install">Install</Button>
+        {advanced && <Button icon="export" disabled={!s} onClick={() => openDialog('export')} data-testid="open-export">Export</Button>}
+        {advanced && <Button icon="install" disabled={!s} onClick={() => openDialog('install')} data-testid="open-install">Install</Button>}
+        <Button variant="primary" icon="install" disabled={!s} onClick={() => openDialog('export-hub')} data-testid="open-export-hub" title="Check it and put it in the game, share it or export it">Put in game</Button>
       </div>
+      <UpdateBanner />
       <DocTabs />
-      {s && !beginner && <ToolOptions />}
+      {s && advanced && <ToolOptions />}
       <div className="flex min-h-0 flex-1">
-        {s && <Toolbox />}
+        {s && advanced && <Toolbox />}
+        {s && !advanced && <CategoryRail mode={quick ? 'quick' : 'creative'} />}
         {s && layout.leftOpen && (
           <>
-            <div className="flex min-h-0 shrink-0 flex-col border-r border-line bg-panel" style={{ width: layout.left }}>
-              {beginner ? (
-                <BeginnerPanel s={s} />
+            <div className="flex min-h-0 shrink-0 flex-col border-r border-line bg-panel" style={{ width: panelWidth }} data-testid="left-panel">
+              {!advanced ? (
+                <>
+                  {quick && <TourOffer />}
+                  <div className="min-h-0 flex-1"><CategoryPanel s={s} mode={quick ? 'quick' : 'creative'} /></div>
+                </>
               ) : (
                 <>
                   <Tabs value={leftTab} tabs={leftTabs} onChange={(t) => ui.set({ leftTab: t })} />
                   <div className="min-h-0 flex-1">
+                    {leftTab === 'design' && <DesignPanel s={s} />}
                     {leftTab === 'weapon' && <WeaponPanel s={s} />}
                     {leftTab === 'generator' && <GeneratorPanel s={s} />}
                     {leftTab === 'decals' && <DecalsPanel />}
@@ -169,7 +179,14 @@ export function Editor() {
             <ResizeHandle dir="x" onDelta={(d) => setLayout({ left: layout.left + d })} />
           </>
         )}
-        <div className="flex min-w-0 flex-1 flex-col">
+        <div className="relative flex min-w-0 flex-1 flex-col">
+          {s && !advanced && (
+            <div className="pointer-events-none absolute bottom-16 left-0 right-0 z-10 flex flex-col items-center gap-1.5">
+              <BusyBadge />
+              <NextSteps s={s} />
+            </div>
+          )}
+          {s && <ReferenceWindow />}
           {!s ? (
             <div className="flex flex-1 items-center justify-center text-mute">No document open.</div>
           ) : view === 'split' ? (
@@ -180,11 +197,11 @@ export function Editor() {
             <Canvas2D session={s} />
           )}
         </div>
-        {s && layout.rightOpen && (
+        {s && layout.rightOpen && !quick && (
           <>
             <ResizeHandle dir="x" onDelta={(d) => setLayout({ right: layout.right - d })} />
             <div className="flex min-h-0 shrink-0 flex-col border-l border-line bg-panel" style={{ width: layout.right }}>
-              {beginner ? (
+              {creative ? (
                 <LayersPanel s={s} />
               ) : (
                 <>

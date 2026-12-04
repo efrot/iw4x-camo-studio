@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron';
 import type { StudioApi } from '../shared/api';
-import type { ProgressEvent } from '../shared/types';
+import type { ProgressEvent, UpdateState } from '../shared/types';
 
 const call = (ch: string, ...args: unknown[]) => ipcRenderer.invoke(ch, ...args);
 
@@ -8,6 +8,18 @@ const api: StudioApi = {
   app: {
     info: () => call('app:info'),
     openDocs: (page) => call('app:openDocs', page),
+  },
+  update: {
+    get: () => call('update:get'),
+    check: () => call('update:check'),
+    download: () => call('update:download'),
+    install: () => call('update:install'),
+    openReleases: () => call('update:openReleases'),
+    onState: (cb) => {
+      const h = (_e: unknown, s: UpdateState) => cb(s);
+      ipcRenderer.on('update:state', h);
+      return () => ipcRenderer.removeListener('update:state', h);
+    },
   },
   settings: {
     get: () => call('settings:get'),
@@ -41,6 +53,7 @@ const api: StudioApi = {
     writeGranted: (path, bytes) => call('files:writeGranted', path, bytes),
     readGranted: (path) => call('files:readGranted', path),
     reveal: (path) => call('files:reveal', path),
+    projectPreview: (path) => call('files:projectPreview', path),
     pathForDropped: (file) => {
       const p = webUtils.getPathForFile(file);
       if (p) void call('files:grantDropped', p);
@@ -61,6 +74,7 @@ const api: StudioApi = {
   install: {
     install: (req) => call('install:install', req),
     status: () => call('install:status'),
+    snapshot: (id) => call('install:snapshot', id),
     uninstall: (id) => call('install:uninstall', id),
     conflicts: (paths, target) => call('install:conflicts', paths, target),
     foreign: () => call('install:foreign'),

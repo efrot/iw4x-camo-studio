@@ -9,6 +9,7 @@ import { renderDecal } from '@shared/document/decal';
 import type { DocSession } from './session';
 import { rasterizeShape, rasterizeText } from './text';
 import { maskBounds } from './brush';
+import { makeSeamless } from '@shared/design/imageTools';
 
 function locate(d: DocumentData, id: string): { layer: Layer; siblings: Layer[]; index: number; parent: GroupLayer | null; channel: ChannelId } | null {
   for (const ch of ['color', 'mask', 'specular', 'gloss'] as ChannelId[]) {
@@ -250,7 +251,12 @@ export function updateText(s: DocSession, id: string, patch: Partial<TextSpec>, 
     t.text = spec;
     t.pixels = pid;
     t.bounds = r.bounds;
-    if (patch.text !== undefined && (t.name === 'Text' || t.name === old.text.split('\n')[0].slice(0, 40))) t.name = spec.text.split('\n')[0].slice(0, 40) || 'Text';
+    if (patch.text !== undefined) {
+      // layers still named after their text follow it ("Text", the text itself, or "Text: <text>")
+      const oldLine = old.text.split('\n')[0], newLine = spec.text.split('\n')[0];
+      if (t.name === 'Text' || t.name === oldLine.slice(0, 40)) t.name = newLine.slice(0, 40) || 'Text';
+      else if (t.name.startsWith('Text: ') && t.name.slice(6).toLowerCase() === oldLine.slice(0, 30).toLowerCase()) t.name = `Text: ${newLine.slice(0, 30)}`;
+    }
   }, label);
 }
 
@@ -559,21 +565,9 @@ export function applyFilter(s: DocSession, id: FilterId, amount = 1): boolean {
           out.set(src.subarray((sy * W + sx) * 4, (sy * W + sx) * 4 + 4), (y * W + x) * 4);
         }
       break;
-    case 'seamless': {
-      // cross-fade with the half-offset copy near the edges
-      const band = Math.max(4, Math.round(Math.min(W, H) * 0.12 * amount));
-      for (let y = 0; y < H; y++)
-        for (let x = 0; x < W; x++) {
-          const ex = Math.min(x, W - 1 - x), ey = Math.min(y, H - 1 - y);
-          const w = Math.max(0, 1 - Math.min(ex, ey) / band);
-          if (w <= 0) continue;
-          const sx = (x + (W >> 1)) % W, sy = (y + (H >> 1)) % H;
-          const o = (y * W + x) * 4, q = (sy * W + sx) * 4;
-          const ww = w * w * (3 - 2 * w) * 0.5;
-          for (let k = 0; k < 4; k++) out[o + k] = src[o + k] * (1 - ww) + src[q + k] * ww;
-        }
+    case 'seamless':
+      out.set(makeSeamless(src, W, H, amount));
       break;
-    }
     case 'flipH':
       for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) out.set(src.subarray((y * W + (W - 1 - x)) * 4, (y * W + (W - 1 - x)) * 4 + 4), (y * W + x) * 4);
       break;
@@ -653,6 +647,8 @@ export function commitLayerPreview(s: DocSession, id: string, fn: (l: Layer) => 
   if (base) {
     s.doc = base;
     previewBase.delete(s);
+    // the editor still shows the preview; the commit below only redraws what differs from base
+    s.invalidate(null, locate(base, id)?.channel ?? 'all');
   }
   s.updateLayer(id, fn, label);
 }

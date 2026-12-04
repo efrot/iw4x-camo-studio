@@ -292,7 +292,7 @@ export function ManagerDialog({ onClose }: { onClose: () => void }) {
   }, [app]);
   useEffect(load, [load]);
   const uninstall = async (id: string) => {
-    if (!window.confirm('Remove this install? Files it replaced are restored from the backup.')) return;
+    if (!(await useApp.getState().askConfirm('Remove this install?', 'Files it replaced are restored from the backup.', 'Remove', true))) return;
     setBusy(id);
     try {
       const notes = await api.install.uninstall(id);

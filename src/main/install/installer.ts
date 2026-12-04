@@ -233,6 +233,23 @@ export class Installer {
     return out;
   }
 
+  /** The bytes of an active install's files (only files that still match their checksum). Read-only. */
+  async snapshot(id: string): Promise<{ path: string; bytes: Uint8Array }[]> {
+    const rec = (await this.records()).find((r) => r.id === id && r.status === 'active');
+    if (!rec) throw new Error('That install is not active any more.');
+    const out: { path: string; bytes: Uint8Array }[] = [];
+    for (const f of rec.files) {
+      if (!existsSync(f.absPath) || !within(this.gameDir, f.absPath)) continue;
+      let data: Uint8Array | null = null;
+      if (rec.target.kind === 'mod') {
+        const z = await ZipFile.open(f.absPath).catch(() => null);
+        if (z?.has(f.path)) data = await z.read(f.path);
+      } else data = new Uint8Array(await readFile(f.absPath));
+      if (data && sha256(data) === f.sha256) out.push({ path: f.path, bytes: data });
+    }
+    return out;
+  }
+
   async status(): Promise<InstallStatus[]> {
     const out: InstallStatus[] = [];
     for (const r of await this.records()) if (r.status === 'active') out.push({ record: r, files: await this.verify(r) });

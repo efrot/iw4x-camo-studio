@@ -8,6 +8,9 @@ import { SetupWizard } from './screens/SetupWizard';
 import { HomeScreen } from './screens/HomeScreen';
 import { Editor } from './screens/Editor';
 import { CommandPalette, Dialogs, DropZone, Toasts } from './dialogs/Dialogs';
+import { useUpdateEvents } from './dialogs/Updates';
+import { ConfirmHost, TextPromptHost } from './ui/TextPrompt';
+import { TourOverlay } from './creative/Tour';
 import { Button } from './ui/kit';
 import { Icon } from './ui/icons';
 
@@ -41,6 +44,7 @@ class ErrorBoundary extends Component<{ children: ReactNode }, { error: Error | 
 export function App() {
   const screen = useApp((a) => a.screen);
   const hasDocs = useDocs((d) => d.sessions.length > 0);
+  useUpdateEvents();
 
   useEffect(() => {
     let cancelled = false;
@@ -109,6 +113,9 @@ export function App() {
       <CommandPalette />
       <Toasts />
       <DropZone />
+      <TextPromptHost />
+      <ConfirmHost />
+      <TourOverlay />
     </div>
   );
 }

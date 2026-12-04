@@ -29,7 +29,7 @@ export interface IncomingFile {
 }
 
 export type ImportReportArg =
-  | { kind: 'psd'; report: PsdReport; docName: string }
+  | { kind: 'psd'; report: PsdReport; docName: string; sessionId?: string }
   | { kind: 'archive'; name: string; bytes: Uint8Array; entries: { path: string; size: number; label: string }[] }
   | { kind: 'notes'; title: string; notes: string[] };
 
@@ -144,7 +144,7 @@ export async function importFile(f: IncomingFile, opts: { asLayer?: boolean } = 
         // keep the source path so "Save" never overwrites the PSD; saving writes a .iw4camo
         const sess = openSession(r.doc, r.buffers, { notes });
         sess.dirty = true;
-        app.openDialog('import-report', { kind: 'psd', report: r.report, docName: r.doc.name } satisfies ImportReportArg);
+        app.openDialog('import-report', { kind: 'psd', report: r.report, docName: r.doc.name, sessionId: sess.id } satisfies ImportReportArg);
       } finally {
         app.setProgress(null);
       }

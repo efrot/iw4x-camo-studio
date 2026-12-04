@@ -1,8 +1,18 @@
 /** The typed bridge exposed by the preload script as `window.studio`. */
 import type {
   AppSettings, AutosaveEntry, ConflictInfo, DetectedInstall, ImageLookup, InstallRequest, InstallResult, InstallStatus,
-  InstallTarget, InstallValidation, MaterialInfo, OpenedFile, ProgressEvent, WeaponIndex,
+  InstallTarget, InstallValidation, MaterialInfo, OpenedFile, ProgressEvent, UpdateState, WeaponIndex,
 } from './types';
+
+export type LibraryKind = 'decals' | 'templates' | 'fonts' | 'profiles';
+
+export interface ProjectPreview {
+  thumbnail: Uint8Array | null;
+  name: string | null;
+  kind: 'camo' | 'skin' | null;
+  modifiedAt: string;
+  size: number;
+}
 
 export interface FileFilter {
   name: string;
@@ -13,6 +23,14 @@ export interface StudioApi {
   app: {
     info(): Promise<{ version: string; userData: string; platform: string; electron: string; chrome: string }>;
     openDocs(page: string): Promise<void>;
+  };
+  update: {
+    get(): Promise<UpdateState>;
+    check(): Promise<UpdateState>;
+    download(): Promise<void>;
+    install(): Promise<void>;
+    openReleases(): Promise<void>;
+    onState(cb: (s: UpdateState) => void): () => void;
   };
   settings: {
     get(): Promise<AppSettings>;
@@ -42,6 +60,7 @@ export interface StudioApi {
     writeGranted(path: string, bytes: Uint8Array): Promise<void>;
     readGranted(path: string): Promise<OpenedFile>;
     reveal(path: string): Promise<void>;
+    projectPreview(path: string): Promise<ProjectPreview | null>;
     pathForDropped(file: File): string;
   };
   autosave: {
@@ -58,15 +77,17 @@ export interface StudioApi {
   install: {
     install(req: InstallRequest): Promise<InstallResult>;
     status(): Promise<InstallStatus[]>;
+    /** bytes of an active install's (unmodified) files, for wardrobe profiles */
+    snapshot(id: string): Promise<{ path: string; bytes: Uint8Array }[]>;
     uninstall(id: string): Promise<string[]>;
     conflicts(paths: string[], target: InstallTarget): Promise<ConflictInfo[]>;
     foreign(): Promise<string[]>;
     mods(): Promise<string[]>;
   };
   library: {
-    list(kind: 'decals' | 'templates'): Promise<{ name: string; path: string; size: number }[]>;
-    add(kind: 'decals' | 'templates', name: string, bytes: Uint8Array): Promise<string>;
-    read(kind: 'decals' | 'templates', name: string): Promise<Uint8Array>;
-    remove(kind: 'decals' | 'templates', name: string): Promise<void>;
+    list(kind: LibraryKind): Promise<{ name: string; path: string; size: number }[]>;
+    add(kind: LibraryKind, name: string, bytes: Uint8Array): Promise<string>;
+    read(kind: LibraryKind, name: string): Promise<Uint8Array>;
+    remove(kind: LibraryKind, name: string): Promise<void>;
   };
 }

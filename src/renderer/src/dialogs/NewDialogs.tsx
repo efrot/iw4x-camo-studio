@@ -116,7 +116,7 @@ const WIZARD_PALETTES: { name: string; colors: string[] }[] = [
   { name: 'Crimson', colors: ['#1a0b0b', '#7f1d1d', '#dc2626', '#f5f5f4'] },
 ];
 
-/** Beginner wizard: weapon → camo slot → style → colours → done, opening in the beginner workspace. */
+/** Guided camo wizard: weapon → camo slot → style → colours → done, opening in Quick Create. */
 export function WizardDialog({ onClose }: { onClose: () => void }) {
   const app = useApp();
   const [step, setStep] = useState(0);
@@ -135,7 +135,7 @@ export function WizardDialog({ onClose }: { onClose: () => void }) {
       const s = await newCamoDocument({ weapon: app.index ? weapon : null, slot: app.index ? slot || null : null, size: 512, start: 'blank' });
       const pal = WIZARD_PALETTES[palette].colors;
       await generateInto(s, style, pal.length ? pal : undefined);
-      app.setWorkspace('beginner');
+      app.setWorkspace('quick');
       onClose();
     } catch (e) {
       app.toast('err', 'Could not create the camo', errorMessage(e));
@@ -248,7 +248,7 @@ export function TemplatesDialog({ onClose }: { onClose: () => void }) {
   });
   const saveCurrent = async () => {
     if (!active) return;
-    const name = window.prompt('Template name', active.doc.name);
+    const name = await app.askText('Save as template', 'Template name', active.doc.name, 'Save');
     if (!name) return;
     setBusy(true);
     try {
@@ -262,7 +262,7 @@ export function TemplatesDialog({ onClose }: { onClose: () => void }) {
     }
   };
   const remove = async (name: string) => {
-    if (!window.confirm(`Delete the template “${name}”?`)) return;
+    if (!(await useApp.getState().askConfirm('Delete template?', `“${name}” is removed from your templates.`, 'Delete', true))) return;
     await api.library.remove('templates', name);
     load();
   };

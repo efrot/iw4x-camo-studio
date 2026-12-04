@@ -15,8 +15,12 @@ import { buildWeaponIndex, indexIsStale, loadIndex } from './game/indexer';
 import { GameFileSystem } from './game/iwdfs';
 import { runUnlinker } from './game/oat';
 import { Installer } from './install/installer';
+import type { Updater } from './updater';
+import { readProjectPreview } from '@shared/document/project';
 
 const MAX_OPEN_BYTES = 1024 * 1024 * 1024;
+const LIBRARY_KINDS = ['decals', 'templates', 'fonts', 'profiles'] as const;
+type LibraryKind = (typeof LIBRARY_KINDS)[number];
 
 /** Write to a temp file next to the target, then rename, so a crash never leaves a half-written file. */
 async function atomicWrite(path: string, bytes: Uint8Array): Promise<void> {
@@ -30,7 +34,7 @@ async function atomicWrite(path: string, bytes: Uint8Array): Promise<void> {
   }
 }
 
-export function registerIpc(store: Store, getWindow: () => BrowserWindow | null): void {
+export function registerIpc(store: Store, getWindow: () => BrowserWindow | null, updater: Updater): void {
   let settings: AppSettings | null = null;
   let index: WeaponIndex | null = null;
   let abort: AbortController | null = null;
@@ -95,10 +99,21 @@ export function registerIpc(store: Store, getWindow: () => BrowserWindow | null)
       index = null;
       fsCache.clear();
     }
+    if (typeof next.uiScale !== 'number' || !Number.isFinite(next.uiScale)) next.uiScale = 1;
+    next.uiScale = Math.max(0.8, Math.min(1.5, next.uiScale));
     settings = next;
     await store.saveSettings(next);
+    if (patch.uiScale !== undefined) getWindow()?.webContents.setZoomFactor(next.uiScale);
+    if (patch.autoUpdate !== undefined && patch.autoUpdate !== cur.autoUpdate) updater.schedule(next.autoUpdate);
     return next;
   });
+
+  // ---------------------------------------------------------------- updates
+  ipcMain.handle('update:get', () => updater.state);
+  ipcMain.handle('update:check', () => updater.check());
+  ipcMain.handle('update:download', () => updater.download());
+  ipcMain.handle('update:install', () => updater.install());
+  ipcMain.handle('update:openReleases', () => updater.openReleases());
 
   // ---------------------------------------------------------------- game
   ipcMain.handle('game:detect', async () => {
@@ -298,6 +313,19 @@ export function registerIpc(store: Store, getWindow: () => BrowserWindow | null)
     grant(path);
     return toOpened(path);
   });
+  /** Thumbnail, name and date of a recent project, for the project browser (recent list only). */
+  ipcMain.handle('files:projectPreview', async (_e, path: string) => {
+    const s = await getSettings();
+    if (typeof path !== 'string' || !s.recentProjects.some((p) => resolve(p).toLowerCase() === resolve(path).toLowerCase())) return null;
+    try {
+      const st = await stat(path);
+      if (st.size > MAX_OPEN_BYTES) return null;
+      const pv = readProjectPreview(new Uint8Array(await readFile(path)));
+      return { ...pv, modifiedAt: st.mtime.toISOString(), size: st.size };
+    } catch {
+      return null;
+    }
+  });
   ipcMain.handle('files:reveal', async (_e, path: string) => {
     if (isGranted(path) || path.toLowerCase().startsWith(store.root.toLowerCase())) shell.showItemInFolder(path);
   });
@@ -327,6 +355,10 @@ export function registerIpc(store: Store, getWindow: () => BrowserWindow | null)
     return res;
   });
   ipcMain.handle('install:status', async () => (await installer()).status());
+  ipcMain.handle('install:snapshot', async (_e, id: string) => {
+    if (typeof id !== 'string') throw new Error('Bad install id');
+    return (await installer()).snapshot(id);
+  });
   ipcMain.handle('install:uninstall', async (_e, id: string) => {
     const r = await (await installer()).uninstall(id);
     fsCache.clear();
@@ -341,7 +373,7 @@ export function registerIpc(store: Store, getWindow: () => BrowserWindow | null)
   });
 
   // ---------------------------------------------------------------- library
-  const kindOk = (k: string): k is 'decals' | 'templates' => k === 'decals' || k === 'templates';
+  const kindOk = (k: string): k is LibraryKind => (LIBRARY_KINDS as readonly string[]).includes(k);
   ipcMain.handle('library:list', (_e, kind: string) => (kindOk(kind) ? store.libraryList(kind) : []));
   ipcMain.handle('library:add', (_e, kind: string, name: string, bytes: Uint8Array) => {
     if (!kindOk(kind)) throw new Error('Invalid library');

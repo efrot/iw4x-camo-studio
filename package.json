@@ -1,7 +1,7 @@
 {
   "name": "iw4x-camo-studio",
   "productName": "IW4X Camo Studio",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Weapon camouflage creation, editing and installation studio for IW4X / Call of Duty: Modern Warfare 2 (2009)",
   "main": "./out/main/index.js",
   "author": "IW4X Camo Studio contributors",
@@ -15,12 +15,11 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:e2e": "electron-vite build && playwright test",
-    "dist": "npm run build && electron-builder --win nsis portable",
+    "dist": "npm run build && electron-builder --win nsis portable --publish never",
     "dist:dir": "npm run build && electron-builder --win --dir",
     "examples": "rolldown scripts/make-examples.ts -o out/scripts/make-examples.mjs -p node -f esm && node out/scripts/make-examples.mjs",
     "icon": "node scripts/make-icon.mjs"
   },
-  "dependencies": {},
   "devDependencies": {
     "@playwright/test": "^1.65.2",
     "@tailwindcss/vite": "^4.3.5",
@@ -32,6 +31,7 @@
     "ag-psd": "^34.2.3",
     "electron": "^45.6.0",
     "electron-builder": "^26.18.0",
+    "electron-updater": "^6.8.11",
     "electron-vite": "^6.0.0",
     "fflate": "^0.8.3",
     "gifenc": "^1.0.3",

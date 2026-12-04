@@ -11,6 +11,7 @@ import { cloneStructure, findLayer, isPixelLayer, newId, rectIntersect, rectUnio
 import { PixelStore, compositeStack, rasterizePixelLayer, type PixelBuffer } from '@shared/document/composite';
 import { History, applyPatches, entryBytes, makePatch, type PixelPatch } from '@shared/document/history';
 import { documentBufferIds } from '@shared/document/project';
+import { effectsActive } from '@shared/document/effects';
 import type { SurfaceBake } from '@shared/mesh/surface';
 
 export type SessionEvent = 'structure' | 'pixels' | 'selection' | 'meta' | 'history';
@@ -22,6 +23,8 @@ export interface Selection {
 }
 
 const ALL_CHANNELS: ChannelId[] = ['color', 'mask', 'specular', 'gloss'];
+
+const isUntransformed = (l: RasterLayer): boolean => !l.transform || (l.transform.tx === 0 && l.transform.ty === 0 && l.transform.sx === 1 && l.transform.sy === 1 && l.transform.rotation === 0);
 
 export class DocSession {
   doc: DocumentData;
@@ -218,9 +221,96 @@ export class DocSession {
       const s = this.stack();
       this.activeLayerId = s.length ? s[s.length - 1].id : null;
     }
-    this.invalidate(opts.invalidate ?? null, opts.channel ?? 'all');
+    // an explicit region or channel is respected; otherwise only what visibly changed is redone
+    if (opts.invalidate !== undefined || opts.channel !== undefined) this.invalidate(opts.invalidate ?? null, opts.channel ?? 'all');
+    else this.invalidateChanges(before, after, opts.patches ?? []);
     this.emit('structure');
     this.emit('history');
+  }
+
+  // ------------------------------------------------------------ what an edit changed
+
+  /**
+   * Buffers made empty by newRasterLayer. They are only skipped while a scan confirms they are
+   * still fully transparent, so a missed write can never hide a change.
+   */
+  private maybeBlank = new Set<string>();
+
+  private isBlank(id: string, memo: Map<string, boolean>): boolean {
+    if (!this.maybeBlank.has(id)) return false;
+    const known = memo.get(id);
+    if (known !== undefined) return known;
+    const b = this.store.get(id);
+    let blank = !!b;
+    if (b) for (let i = 3; i < b.data.length; i += 4) if (b.data[i]) { blank = false; break; }
+    if (!blank) this.maybeBlank.delete(id);
+    memo.set(id, blank);
+    return blank;
+  }
+
+  /**
+   * What a stack renders from: the layer tree without names, ids, lock, collapsed state or
+   * recipes, and without empty layers (unless one is the base of a clipping mask). Pixel
+   * content is covered by the buffer ids, which change whenever pixels change outside strokes and
+   * patches. Equal keys mean an edit cannot change the composite.
+   */
+  private renderKey(layers: Layer[], memo: Map<string, boolean>): string {
+    const strip = (list: Layer[]): unknown[] => {
+      const out: unknown[] = [];
+      list.forEach((l, i) => {
+        if (l.type === 'raster' && !l.mask && !effectsActive(l.effects) && !list[i + 1]?.clip && this.isBlank(l.pixels, memo)) return;
+        const { id: _id, name: _name, locked: _locked, preserved: _preserved, role: _role, ...rest } = l;
+        if (l.type === 'group') out.push({ ...rest, collapsed: undefined, children: strip(l.children) });
+        else out.push(rest);
+      });
+      return out;
+    };
+    // the 3D preview also depends on whether a channel has layers at all (e.g. the camo mask)
+    return `${layers.length ? 'layers' : 'none'}:${JSON.stringify(strip(layers))}`;
+  }
+
+  /**
+   * Document region that a pixel patch can affect in one channel: the patched rectangle moved to
+   * where its untransformed raster or mask sits; the whole document when the buffer is used in any
+   * other way or the stack has layer effects (they reach beyond the changed pixels); null when the
+   * channel does not use the buffer.
+   */
+  private patchRegion(layers: Layer[], p: PixelPatch): Rect | null {
+    const json = JSON.stringify(layers);
+    if (!json.includes(`"${p.id}"`)) return null;
+    let region: Rect | null = null, mapped = 0, effects = false;
+    walkLayers(layers, (l) => {
+      if (effectsActive(l.effects)) effects = true;
+      if (l.type === 'raster' && l.pixels === p.id && isUntransformed(l)) {
+        region = rectUnion(region, { x: l.bounds.x + p.rect.x, y: l.bounds.y + p.rect.y, w: p.rect.w, h: p.rect.h });
+        mapped++;
+      }
+      if (l.mask?.pixels === p.id) {
+        region = rectUnion(region, { x: l.mask.bounds.x + p.rect.x, y: l.mask.bounds.y + p.rect.y, w: p.rect.w, h: p.rect.h });
+        mapped++;
+      }
+    });
+    // every use of the buffer must have been mapped, else redo everything
+    const uses = json.split(`"${p.id}"`).length - 1;
+    if (effects || mapped !== uses || !region) return this.full;
+    return region;
+  }
+
+  /** Invalidate only the channels and regions that an edit from `before` to `after` changed. */
+  private invalidateChanges(before: DocumentData, after: DocumentData, patches: PixelPatch[]): void {
+    const memo = new Map<string, boolean>();
+    const resized = before.width !== after.width || before.height !== after.height;
+    for (const ch of ALL_CHANNELS) {
+      const a = before.stacks[ch] ?? [], b = after.stacks[ch] ?? [];
+      if (resized || this.renderKey(a, memo) !== this.renderKey(b, memo)) {
+        this.invalidate(null, ch);
+        continue;
+      }
+      for (const p of patches) {
+        const r = this.patchRegion(b, p);
+        if (r) this.invalidate(r, ch);
+      }
+    }
   }
 
   /** Change a layer's properties (undoable). */
@@ -271,6 +361,7 @@ export class DocSession {
     const data = new Uint8ClampedArray(W * H * 4);
     if (fill) for (let i = 0; i < W * H; i++) data.set(fill, i * 4);
     const id = this.addBuffer({ width: W, height: H, data });
+    if (!fill || fill[3] === 0) this.maybeBlank.add(id);
     return { ...baseLayer(name, { role: 'paint' }), type: 'raster', pixels: id, bounds: { x: 0, y: 0, w: W, h: H } };
   }
 
@@ -340,6 +431,7 @@ export class DocSession {
     const patch = makePatch(s.bufferId, s.snapshot, buf, s.rect);
     if (!patch) return;
     this.history.push({ label: s.label, time: Date.now(), before: this.doc, after: this.doc, patches: [patch], bytes: entryBytes([patch]) });
+    this.maybeBlank.delete(s.bufferId);
     this.dirty = true;
     this.emit('history');
   }
@@ -369,8 +461,9 @@ export class DocSession {
     const e = this.history.undo();
     if (!e) return;
     applyPatches(this.store, e.patches, 'before');
+    const prev = this.doc;
     this.doc = e.before;
-    this.afterHistoryMove();
+    this.afterHistoryMove(prev, e.patches);
   }
 
   redo(): void {
@@ -378,8 +471,9 @@ export class DocSession {
     const e = this.history.redo();
     if (!e) return;
     applyPatches(this.store, e.patches, 'after');
+    const prev = this.doc;
     this.doc = e.after;
-    this.afterHistoryMove();
+    this.afterHistoryMove(prev, e.patches);
   }
 
   /** Jump to a history position (number of applied entries). */
@@ -389,13 +483,13 @@ export class DocSession {
     while (cur < n && this.history.canRedo) { this.redo(); cur++; }
   }
 
-  private afterHistoryMove(): void {
+  private afterHistoryMove(prev: DocumentData, patches: PixelPatch[]): void {
     this.dirty = true;
     if (this.activeLayerId && !findLayer(this.stack(), this.activeLayerId)) {
       const s = this.stack();
       this.activeLayerId = s.length ? s[s.length - 1].id : null;
     }
-    this.invalidate(null, 'all');
+    this.invalidateChanges(prev, this.doc, patches);
     this.emit('structure');
     this.emit('history');
   }

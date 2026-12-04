@@ -7,6 +7,7 @@
  * tile-space output wraps seamlessly.
  */
 import { cover, fbm, frac, hash01, hashInt, perlin, turbulence, worley } from './noise';
+import { MORE_STYLES } from './moreStyles';
 
 export interface ParamDef { key: string; label: string; min: number; max: number; step: number; def: number }
 
@@ -33,7 +34,7 @@ function axis(v: number, period: number, k: number): [number, number] {
 const TAU = Math.PI * 2;
 const wrapI = (i: number, p: number) => (p > 0 ? ((i % p) + p) % p : i);
 
-export const STYLES: StyleDef[] = [
+const BASE_STYLES: StyleDef[] = [
   {
     id: 'woodland', label: 'Woodland', category: 'Military', description: 'Large organic blobs in layered earth and foliage colours.',
     palette: ['#5b6b3a', '#3b4a26', '#6e5434', '#1d1f1a'], layerNames: ['Base green', 'Dark green', 'Brown', 'Black'],
@@ -341,6 +342,8 @@ export const STYLES: StyleDef[] = [
     },
   },
 ];
+
+export const STYLES: StyleDef[] = [...BASE_STYLES, ...MORE_STYLES];
 
 export const STYLE_MAP = new Map(STYLES.map((s) => [s.id, s]));
 
